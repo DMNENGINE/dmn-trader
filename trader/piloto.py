@@ -19,6 +19,7 @@ CADA_VELAS = 300
 DEFECTO = {'activo': False, 'tarea': 'memes_sol', 'por_op_sol': 0.01, 'perdida_max_sol': 0.008, 'reserva_sol': 0.005,
            'max_ops_dia': 6, 'umbral': 6, 'atr_max': 8.0, 'espera_min': 45, 'pausa_stops_h': 3, 'enfriar_token_h': 6,
            'gestion': True, 'ia': True, 'smart_salida_usd': 300.0, 'ia_conf_min': 0.7, 'fuente': 'fabrica',
+           'coste_max_ruta_pct': 8.0, 'coste_fijo_max_pct': 5.0, 'permitir_sin_validacion': False,
            'conciliado': 0}
 # conciliado: marca de tiempo del botón «Ya lo revisé» del panel (desbloquea entradas tras revisar GMGN a mano)
 # fuente 'fabrica': solo opera las estrategias que la fábrica ha PROMOVIDO (ganan en vivo); 'retroceso': el escáner antiguo
@@ -90,7 +91,8 @@ def estado():
         operaciones[i] = {**operaciones[i], 'contabilidad': CG.resumen(operaciones[i])}
     from . import observatorio_gmgn as O
     informe = O.informe()
-    return {**actual, 'observatorio': informe, 'observatorio_servicio': db.ajuste('gmgn_observatorio_servicio'), 'ops': operaciones, 'cfg': cfg(), 'lab': lab, 'fabrica': fab, 'conciencia': con, 'futuros': fut,
+    return {**actual, 'observatorio': informe, 'observatorio_servicio': db.ajuste('gmgn_observatorio_servicio'), 'ops': operaciones, 'cfg': cfg(), 'lab': lab, 'fabrica': fab, 'conciencia': con, 'futuros': fut, 'costes': coste_fijo(cfg()),
+            'modo_sin_validacion': (cfg().get('fuente') or 'fabrica') != 'fabrica', 'promovidas': len((fab or {}).get('promovidas') or []),
             'supervision': SG.estado(actual, cfg(), fab), 'contabilidad_orden': CG.resumen(actual['orden']) if actual.get('orden') else None}
 
 
@@ -625,6 +627,35 @@ def _seguir_estrategia(e, c, conciliada=None):
             _log(e, f"⏸️ 2 stops seguidos: pausa de {c['pausa_stops_h']} h para no perseguir pérdidas")
 
 
+def coste_fijo(c=None):
+    """Coste fijo estimado de una ida y vuelta: gas de las dos piernas + la renta que retiene la cuenta del token.
+    La renta se recupera cerrando la cuenta vacía, pero mientras siga retenida no se puede volver a arriesgar."""
+    c = c or cfg()
+    CG.preparar()
+    gas = 2 * 0.000015 + 0.00001 + 0.00001
+    rentas = []
+    for r in db.q("SELECT datos FROM gmgn_recibos WHERE estado='verificado' AND rol='entrada'"):
+        try:
+            v = int((json.loads(r['datos']) or {}).get('renta_cuentas_lamports') or 0)
+        except (TypeError, ValueError):
+            continue
+        rentas.append(max(0, v) / 1e9)
+    rentas.sort()
+    if rentas:
+        renta = rentas[max(0, math.ceil(0.9 * len(rentas)) - 1)]
+        observada = True
+    else:
+        renta = 0.00203928  # renta estándar de una cuenta de token SPL
+        observada = False
+    fijo = gas + renta
+    pct = (fijo / c['por_op_sol'] * 100) if c['por_op_sol'] else None
+    tope = c.get('coste_fijo_max_pct') or 0
+    return {'fijo_sol': round(fijo, 9), 'gas_sol': round(gas, 9), 'renta_sol': round(renta, 9),
+            'renta_observada': observada, 'recibos_entrada': len(rentas),
+            'pct_del_ticket': None if pct is None else round(pct, 1),
+            'ticket_minimo_sol': round(fijo / (tope / 100), 4) if tope else None, 'tope_pct': tope}
+
+
 def paso():
     c, e = cfg(), _est()
     ahora = int(time.time())
@@ -659,14 +690,29 @@ def paso():
             e['saldo_inicio'], e['inicio_cfg'] = saldo, c.get('cambiado')
             _log(e, f"▶️ Piloto en marcha: {c['por_op_sol']} SOL por operación, pérdida máx. {c['perdida_max_sol']} SOL (saldo {saldo:.4f})")
         e['saldo'] = saldo
+        if _hilo['t'] and _hilo['t'].is_alive() and ahora - (e.get('renta_ts') or 0) >= 600:
+            try:
+                from . import rpc_lectura
+                e['renta'] = {**rpc_lectura.cuentas_token(w), 'ts': ahora}
+            except Exception:
+                e['renta'] = {'error': 'consulta no disponible', 'ts': ahora}
+            e['renta_ts'] = ahora
         hoy = time.strftime('%Y-%m-%d')
         n_hoy = sum(1 for o in e.get('ops') or [] if time.strftime('%Y-%m-%d', time.localtime(o['creada'])) == hoy and o['resultado'] != 'no_entro')
+        cf = coste_fijo(c) if c.get('coste_fijo_max_pct') else None
         motivo = None
         if e['saldo_inicio'] - saldo >= c['perdida_max_sol']:
             motivo = 'pérdida máxima alcanzada → piloto APAGADO'
             poner_cfg({'activo': False})
         elif saldo < c['por_op_sol'] + c['reserva_sol']:
             motivo = f'saldo {saldo:.4f} SOL no cubre {c["por_op_sol"]} + reserva {c["reserva_sol"]}'
+        elif cf and (cf['pct_del_ticket'] or 0) > c['coste_fijo_max_pct']:
+            motivo = (f"coste fijo {cf['fijo_sol']:.5f} SOL ({cf['pct_del_ticket']:.1f} % de {c['por_op_sol']} SOL por operación): "
+                      f"con este tamaño cada ida y vuelta nace perdiendo; sube por_op_sol a {cf['ticket_minimo_sol']} SOL "
+                      f"o recupera la renta de las cuentas de token")
+        elif (c.get('fuente') or 'fabrica') != 'fabrica' and not c.get('permitir_sin_validacion'):
+            motivo = (f"la fuente «{c.get('fuente')}» no tiene una ventaja validada en vivo; usa la fuente fabrica "
+                      f"(espera a que una estrategia gane en vivo) o marca permitir_sin_validacion para probar con dinero real")
         elif e.get('pausa_hasta', 0) > ahora:
             motivo = 'en pausa tras 2 stops'
         elif n_hoy >= c['max_ops_dia']:

@@ -172,7 +172,7 @@ class Mercado(unittest.TestCase):
         from trader import fabrica
         e=self.estado();b=self.candidato()
         def open_market(*a):e['orden']=self.orden();return 'swap-id',1,20,10
-        with patch.object(P,'cfg',return_value=self.config()),patch.object(P,'_est',return_value=e),patch.object(P,'_saldo',return_value=(.1,'wallet')),patch.object(P,'_ult',{'smart':int(time.time()),'scan':0}),patch.object(P,'_ia_entrada',return_value=(True,'sin IA')),patch.object(fabrica,'promovidas',return_value=[{}]),patch.object(fabrica,'senales_ahora',return_value=[b]),patch.object(M,'abrir',side_effect=open_market),patch.object(P,'_crear_seguro') as old:P.paso()
+        with patch.object(P,'cfg',return_value={**self.config(),'coste_fijo_max_pct':0}),patch.object(P,'_est',return_value=e),patch.object(P,'_saldo',return_value=(.1,'wallet')),patch.object(P,'_ult',{'smart':int(time.time()),'scan':0}),patch.object(P,'_ia_entrada',return_value=(True,'sin IA')),patch.object(fabrica,'promovidas',return_value=[{}]),patch.object(fabrica,'senales_ahora',return_value=[b]),patch.object(M,'abrir',side_effect=open_market),patch.object(P,'_crear_seguro') as old:P.paso()
         self.assertEqual(e['orden']['id_entrada'],'swap-id');self.assertEqual(e['orden']['modo'],'mercado');old.assert_not_called()
 
     def test_deposito_ajeno_no_se_presenta_como_ganancia(self):

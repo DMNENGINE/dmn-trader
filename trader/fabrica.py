@@ -34,7 +34,7 @@ MANUALES = [
     {'nombre': 'Recién graduada con fuerza', 'conds': [['edad_h', '<', 3], ['liq_k', '>', 30], ['compras_ventas', '>', 1.2], ['top10', '<', 0.35]], 'sl_k': 3, 'rr': 2.5, 'hold': 18},
 ]
 # para dar dinero real a una estrategia tiene que ganar EN VIVO (datos que no existían al diseñarla o descubrirla)
-PROMO = {'vivo_n': 30, 'vivo_medio': 1.5, 'vivo_gana': 35, 'dias': 5, 'tokens': 3, 'concentracion_maxima': 0.5}
+PROMO = {'vivo_n': 30, 'vivo_medio': 1.5, 'vivo_gana': 35, 'vivo_t': 2.0, 'dias': 5, 'tokens': 3, 'concentracion_maxima': 0.5}
 # Variantes registradas antes de observar su cohorte futura; no se declaran ganadoras.
 MANUALES += [
     {'nombre':'Tendencia con volumen y ATR limitado','conds':[['tend','>',0],['volr','>',1.2],['atr','<',6]],'sl_k':3,'rr':2,'hold':12},
@@ -306,10 +306,14 @@ def simular(e, D, mascara=None, con_idx=False, diagnostico=False):
 
 def stats(ops, incompletas=0):
     if not ops:
-        return {'n': 0, 'medio': None, 'total': 0, 'gana_pct': None, 'media_exacta': None, 'ganadoras': 0, 'incompletas': incompletas}
+        return {'n': 0, 'medio': None, 'total': 0, 'gana_pct': None, 'media_exacta': None, 'ganadoras': 0, 'incompletas': incompletas, 'desv': None, 't': None}
     r = [x for _, x in ops]
     ganadoras = sum(x > 0 for x in r)
-    return {'n': len(r), 'medio': round(sum(r) / len(r), 2), 'total': round(sum(r), 1), 'gana_pct': round(100 * ganadoras / len(r)), 'media_exacta': sum(r) / len(r), 'ganadoras': ganadoras, 'incompletas': incompletas}
+    media = sum(r) / len(r)
+    desv = float(np.std(r)) if len(r) > 1 else 0.0
+    # t de Student: una media positiva en 30 operaciones no vale si la dispersión la explica.
+    t = (media / (desv / math.sqrt(len(r)))) if len(r) > 1 and desv else ((999.0 if media > 0 else -999.0) if len(r) > 1 else None)
+    return {'n': len(r), 'medio': round(media, 2), 'total': round(sum(r), 1), 'gana_pct': round(100 * ganadoras / len(r)), 'media_exacta': media, 'ganadoras': ganadoras, 'incompletas': incompletas, 'desv': round(desv, 4), 't': None if t is None else round(t, 2)}
 
 
 def evaluar(e, D, desde=None, solo_seleccion=False):
@@ -513,6 +517,7 @@ def promovidas():
             ev = evaluar(e, D, e['desde'])
             v = ev['vivo']
             if (v['n'] >= PROMO['vivo_n'] and (v['media_exacta'] or 0) >= PROMO['vivo_medio'] and 100 * v['ganadoras'] / v['n'] >= PROMO['vivo_gana']
+                    and (v.get('t') or 0) >= PROMO['vivo_t']
                     and (ev['prueba']['media_exacta'] or 0) > 0 and not v['incompletas'] and not ev['prueba']['incompletas']
                     and ev['diversidad']['dias'] >= PROMO['dias'] and ev['diversidad']['tokens'] >= PROMO['tokens']
                     and ev['diversidad']['concentracion_maxima'] <= PROMO['concentracion_maxima']

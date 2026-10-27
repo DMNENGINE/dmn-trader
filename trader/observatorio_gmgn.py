@@ -56,9 +56,18 @@ def completar(maximo=2):
         if gap>300:
             db.ex("UPDATE gmgn_sombra SET estado='horizonte_perdido' WHERE clave=?",(row['clave'],));decision('sombra_incompleta',row['regla'],row['token'],'horizonte_perdido',{'brecha_segundos':gap},row['clave']+'-fin');continue
         try:
-            quote=cotizar(row['wallet'],row['token'],real.SOL,int(data['minimo_atomico']),15)
-            result=(quote['esperado']/int(data['importe_lamports'])-1)*100
-            data.update(salida_cotizada_lamports=str(quote['esperado']),salida_minima_lamports=str(quote['minimo']),resultado_cotizado_pct=result,cotizada_ts=now,brecha_segundos=gap)
+            # Se vende lo que la compra habría entregado (esperado), no el mínimo con deslizamiento: vender el mínimo
+            # descontaba un 10 % de fábrica y falseaba la media del informe.
+            cantidad=data.get('esperado_atomico') or data.get('minimo_atomico')
+            metodo='v2-cantidad-esperada' if data.get('esperado_atomico') else 'v1-minimo'
+            quote=cotizar(row['wallet'],row['token'],real.SOL,int(cantidad),15)
+            importe=int(data['importe_lamports'])
+            result=(quote['esperado']/importe-1)*100
+            resultado_minimo=(quote['minimo']/importe-1)*100
+            data.update(salida_cotizada_lamports=str(quote['esperado']),salida_minima_lamports=str(quote['minimo']),
+                        resultado_cotizado_pct=result,resultado_minimo_pct=resultado_minimo,
+                        coste_ejecucion_pct=(1-quote['esperado']/importe)*100,metodo=metodo,
+                        cotizada_ts=now,brecha_segundos=gap)
             # Control simple a vencimiento, distinto del simulador TP/SL: solo fotos ya disponibles.
             if db.uno("SELECT 1 FROM sqlite_master WHERE type='table' AND name='fab_muestras'"):
                 photo=db.uno("SELECT precio,ts FROM fab_muestras WHERE token=? AND origen='vivo' AND ts BETWEEN ? AND ? ORDER BY ts DESC LIMIT 1",(row['token'],now-150,now))
@@ -136,9 +145,51 @@ def costes(margen_objetivo_pct=1.5):
     operations=db.q('SELECT datos FROM gmgn_libro WHERE cerrada IS NOT NULL');closed=[C.resumen(json.loads(x['datos'])) for x in operations]
     if isinstance(margen_objetivo_pct,bool) or not isinstance(margen_objetivo_pct,(int,float)) or not math.isfinite(margen_objetivo_pct) or margen_objetivo_pct<=0:raise ValueError('margen invalido')
     fees=sorted(int(x['comision_red_lamports']) for x in values if int(x['comision_red_lamports'])>0)
+    rentas=sorted(int(x.get('renta_cuentas_lamports') or 0) for x in values if int(x.get('renta_cuentas_lamports') or 0)>0)
     # Limite inferior orientativo: dos comisiones de red al percentil 95 observado.
     floor=(2*fees[math.ceil(.95*len(fees))-1]/1e9/(margen_objetivo_pct/100)) if fees else None
-    return {'recibos':len(values),'comision_red_sol':sum(int(x['comision_red_lamports']) for x in values)/1e9 if values else None,'variacion_cuentas_token_sol':sum(int(x['renta_cuentas_lamports']) for x in values)/1e9 if values else None,'operaciones_con_recibos_cerradas':sum(x['posicion_con_recibos_cerrada'] for x in closed),'costes_completos_confirmados':False,'importe_minimo_viable_sol':None,'minimo_parcial_solo_red_sol':floor,'margen_hipotetico_pct':margen_objetivo_pct,'motivo_minimo':'el_minimo_parcial_excluye_tasas_propinas_renta_y_deslizamiento_no_demostrados','coste_simulacion_pct':6.0}
+    from .presupuesto_gmgn import PRIORIDAD,PROPINA
+    red=(2*fees[math.ceil(.95*len(fees))-1] if fees else 0)+int((Decimal(PRIORIDAD)+Decimal(PROPINA))*10**9)
+    renta=rentas[math.ceil(.90*len(rentas))-1] if rentas else None
+    cerradas=sum(x['posicion_con_recibos_cerrada'] for x in closed)
+    fijo=(red+(renta or 0))/1e9
+    return {'recibos':len(values),'comision_red_sol':sum(int(x['comision_red_lamports']) for x in values)/1e9 if values else None,'variacion_cuentas_token_sol':sum(int(x['renta_cuentas_lamports']) for x in values)/1e9 if values else None,'operaciones_con_recibos_cerradas':cerradas,'costes_completos_confirmados':False,
+            'importe_minimo_viable_sol':round(fijo/(margen_objetivo_pct/100),4) if cerradas and fijo>0 else None,
+            'importe_minimo_sin_renta_sol':round(red/1e9/(margen_objetivo_pct/100),4) if cerradas and red>0 else None,
+            'coste_fijo_por_operacion_sol':round(fijo,9) if cerradas else None,'renta_no_recuperada_sol':round(renta/1e9,9) if renta else None,
+            'minimo_parcial_solo_red_sol':floor,'margen_hipotetico_pct':margen_objetivo_pct,
+            'motivo_minimo':'el_minimo_parcial_excluye_tasas_propinas_renta_y_deslizamiento_no_demostrados','coste_simulacion_pct':6.0}
+
+def _corregido(x):
+    """Resultado v1 aproximado como si se hubiera vendido la cantidad comprada (esperado/mínimo). Es una estimación
+    lineal: sirve para no leer el sesgo de deslizamiento como si fuera una pérdida de mercado."""
+    try:
+        return (float(x['salida_cotizada_lamports'])*(float(x['esperado_atomico'])/float(x['minimo_atomico']))/float(x['importe_lamports'])-1)*100
+    except (KeyError,TypeError,ValueError,ZeroDivisionError):
+        return None
+
+
+def historia():
+    """Todo el histórico de la sombra, separando el método corregido del antiguo."""
+    preparar();filas=[json.loads(r['datos']) for r in db.q("SELECT datos FROM gmgn_sombra WHERE estado='completa'")]
+    nuevas=[x for x in filas if str(x.get('metodo') or '').startswith('v2')]
+    viejas=[x for x in filas if not str(x.get('metodo') or '').startswith('v2')]
+    def limpio(vals):return [v for v in vals if isinstance(v,(int,float)) and not isinstance(v,bool) and math.isfinite(v)]
+    def media(vals):
+        vals=limpio(vals);return round(sum(vals)/len(vals),2) if vals else None
+    def mediana(vals):
+        vals=sorted(limpio(vals));return round(vals[len(vals)//2],2) if vals else None
+    def gana(vals):
+        vals=limpio(vals);return round(100*sum(1 for v in vals if v>0)/len(vals),1) if vals else None
+    corregidas=[_corregido(x) for x in viejas]
+    return {'n':len(filas),'v2':len(nuevas),'v1':len(viejas),
+            'media_v2_pct':media([x.get('resultado_cotizado_pct') for x in nuevas]),
+            'media_v1_pct':media([x.get('resultado_cotizado_pct') for x in viejas]),
+            'media_v1_corregida_aprox_pct':media(corregidas),
+            'mediana_v1_corregida_aprox_pct':mediana(corregidas),
+            'gana_v1_corregida_aprox_pct':gana(corregidas),
+            'media_coste_ejecucion_pct':media([x.get('coste_ejecucion_pct') for x in nuevas])}
+
 
 def informe(dia=None):
     preparar();date=datetime.date.fromisoformat(dia) if dia else datetime.datetime.now(datetime.timezone.utc).date()
@@ -148,7 +199,22 @@ def informe(dia=None):
     pending=db.uno("SELECT COUNT(*) n FROM gmgn_sombra WHERE estado='observando'")['n']
     quotes=[json.loads(x['datos']) for x in db.q("SELECT datos FROM gmgn_sombra WHERE estado='completa' AND creada>=? AND creada<?",(start,end))]
     compared=[x for x in quotes if 'control_hold_pct' in x]
-    return {'dia_utc':date.isoformat(),'decisiones':counts,'motivos':reasons,'sombra_pendientes':pending,'sombra_completas':len(quotes),'media_cotizada_pct':sum(x['resultado_cotizado_pct'] for x in quotes)/len(quotes) if quotes else None,'comparaciones_control_hold':len(compared),'media_control_hold_pct':sum(x['control_hold_pct'] for x in compared)/len(compared) if compared else None,'control_no_simula_tp_sl':True,'cotizaciones_no_son_ejecuciones':True,'costes_acumulados':costes(),'conciliacion':db.ajuste('gmgn_conciliacion'),'validacion':db.ajuste('fabrica_validacion_v3'),'ultimas':db.q('SELECT ts,tipo,regla,token,motivo FROM gmgn_decisiones WHERE ts>=? AND ts<? ORDER BY ts DESC LIMIT 20',(start,end))}
+    nuevas=[x for x in quotes if str(x.get('metodo') or '').startswith('v2')]
+    viejas=[x for x in quotes if not str(x.get('metodo') or '').startswith('v2')]
+    def media(filas,clave):
+        valores=[x[clave] for x in filas if isinstance(x.get(clave),(int,float)) and not isinstance(x.get(clave),bool) and math.isfinite(x[clave])]
+        return sum(valores)/len(valores) if valores else None
+    return {'dia_utc':date.isoformat(),'decisiones':counts,'motivos':reasons,'sombra_pendientes':pending,'sombra_completas':len(quotes),
+            'sombra_metodo':'v2-cantidad-esperada' if nuevas else ('v1-minimo' if viejas else None),'sombra_v2':len(nuevas),'sombra_v1':len(viejas),
+            'media_cotizada_pct':media(nuevas,'resultado_cotizado_pct'),'media_minima_pct':media(nuevas,'resultado_minimo_pct'),
+            'media_coste_ejecucion_pct':media(nuevas,'coste_ejecucion_pct'),
+            'media_cotizada_pct_legacy':media(viejas,'resultado_cotizado_pct'),
+            'media_cotizada_pct_legacy_corregida_aprox':media([{'v':_corregido(x)} for x in viejas],'v'),
+            'sombra_historica':historia(),
+            'comparaciones_control_hold':len(compared),'media_control_hold_pct':sum(x['control_hold_pct'] for x in compared)/len(compared) if compared else None,
+            'control_no_simula_tp_sl':True,'cotizaciones_no_son_ejecuciones':True,'costes_acumulados':costes(),
+            'conciliacion':db.ajuste('gmgn_conciliacion'),'validacion':db.ajuste('fabrica_validacion_v3'),
+            'ultimas':db.q('SELECT ts,tipo,regla,token,motivo FROM gmgn_decisiones WHERE ts>=? AND ts<? ORDER BY ts DESC LIMIT 20',(start,end))}
 
 def _bucle():
     from . import piloto as P

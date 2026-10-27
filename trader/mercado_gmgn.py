@@ -50,7 +50,13 @@ def abrir(e,w,b,precio):
     amount=presupuesto(config)['importe_lamports']
     if P._tokens(w,b['token'])!=0:raise EntradaNoEnviada('token preexistente en la wallet; no mezclar cantidades')
     quote=cotizar(w,real.SOL,b['token'],amount,10)
-    reverse=cotizar(w,b['token'],real.SOL,quote['minimo'],15)
+    # Se cotiza la vuelta con lo que la compra entrega de verdad (esperado): así el coste de ida y vuelta es el
+    # ejecutable (comisión del DEX + impacto), no el suelo con el deslizamiento máximo.
+    reverse=cotizar(w,b['token'],real.SOL,quote['esperado'],15)
+    coste_ruta_pct=float((Decimal(amount-reverse['esperado'])/Decimal(amount))*100)
+    tope_coste=float(config.get('coste_max_ruta_pct',8.0))
+    if coste_ruta_pct>tope_coste:
+        raise EntradaNoEnviada(f'coste de ida y vuelta {coste_ruta_pct:.1f} % por encima del máximo {tope_coste} %')
     # No aceptar una ruta cuyo suelo de ida/vuelta ya excede el freno total configurado.
     if Decimal(amount-reverse['minimo'])/1000000000>Decimal(str(config['perdida_max_sol'])):
         raise EntradaNoEnviada('ruta de entrada/salida fuera del presupuesto de perdida')
@@ -74,7 +80,7 @@ def abrir(e,w,b,precio):
     if not isinstance(response,dict) or not isinstance(response.get('order_id'),str) or not response['order_id']:
         raise RuntimeError('entrada sin identificador; conciliar antes de repetir')
     oid=response['order_id']
-    e['orden']={**b,'id':oid,'id_entrada':oid,'modo':'mercado','wallet':w,'creada':int(time.time()),'compra':precio,'sol':amount/1e9,'cantidad_lamports':str(amount),'saldo_antes':e.get('saldo',e.get('saldo_inicio',0)),'estado':'pendiente_confirmacion_entrada','estrategia_propuesta':response.get('strategy_order_id')}
+    e['orden']={**b,'id':oid,'id_entrada':oid,'modo':'mercado','wallet':w,'creada':int(time.time()),'compra':precio,'sol':amount/1e9,'cantidad_lamports':str(amount),'saldo_antes':e.get('saldo',e.get('saldo_inicio',0)),'estado':'pendiente_confirmacion_entrada','estrategia_propuesta':response.get('strategy_order_id'),'coste_ruta_pct':round(coste_ruta_pct,2)}
     e.pop('intencion_entrada',None);CG.operacion(e['orden']);db.poner_ajuste(P.EST,e)
     from . import observatorio_gmgn as O
     O.decision('entrada_enviada', b.get('est_id', ''), b['token'], 'broker_recibio_identificador', {'importe_lamports': str(amount)}, 'entrada-'+oid)

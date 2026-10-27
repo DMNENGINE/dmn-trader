@@ -19,6 +19,9 @@ Simulador profesional de trading con **datos reales** (Yahoo Finance) y dinero *
 4. El agente usa `trader_consultar` (lectura), `trader_operar` (simulado) y `trading_autopiloto` (enjambre simulado con duración y pérdida máxima).
 5. **Piloto con dinero real (GMGN):** apagado por defecto. Solo desde la pestaña: clave API de GMGN (cifrada), límites, escribir
    «ACTIVO DINERO REAL» y aprobarlo en APOLO. El pánico de APOLO (Ctrl+Alt+Esc) lo pausa. Requiere `gmgn-cli` instalado y configurado.
+   Antes de comprar se exige que el coste fijo (gas + renta de la cuenta del token) no pase del 5 % del importe, que la ruta de
+   ida y vuelta no pase del 8 % y que la fuente tenga una estrategia que haya ganado en vivo (o permiso explícito). El ticket
+   mínimo viable se calcula con los recibos reales. Ver `AUDITORIA-2026-10-27.md`.
 6. Otros equipos (p. ej. una Raspberry Pi) se unen como nodos: en la pestaña, «Permitir que otros equipos se unan» → «Datos para unir…».
 
 El paquete está firmado con la clave de DMNENGINE (`FIRMA.json`): APOLO solo carga su pestaña dentro del panel si la firma cuadra.

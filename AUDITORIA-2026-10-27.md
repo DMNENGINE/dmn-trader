@@ -1,0 +1,171 @@
+# Auditoría DMN Trader · 27-oct-2026
+
+Revisión del piloto real de GMGN en el PC (`C:\Users\yosoy\Projects\dmn-trader`) con los datos que el propio bot
+lleva generando desde el 24-oct. El objetivo era dejarlo listo para redesplegar en la Pi y convertirlo en una
+máquina de ganar. Lo segundo no se consigue con código: se consigue con una ventaja que los datos aún no muestran.
+Lo primero sí está hecho, y por el camino aparecieron dos fallos que hacían que el bot **midiera mal** y **perdiera
+dinero por una razón que no era el mercado**.
+
+## Veredicto en una línea
+
+El bot no pierde por las señales: pierde porque el **coste fijo por operación (renta de la cuenta del token + gas) es
+el 16 % de un ticket de 0,01 SOL**, y porque la **medición de la sombra restaba un 10 % artificial** a cada muestra.
+Las reglas, medidas bien, están en tablas (0 % bruto): ni ganan ni pierden antes de costes. Con 0,01 SOL por operación
+es matemáticamente imposible ganar. Con 0,05–0,2 SOL y una regla con ventaja real, la infraestructura ya está lista.
+
+## 1. La medición mentía (sesgo de −10 %)
+
+En `observatorio_gmgn.completar()` la venta se cotizaba con `minimo_atomico` —la cantidad **después** de aplicar el
+deslizamiento máximo del 10 %— y se comparaba con el importe entero. Resultado: cada muestra nacía con un −10 %
+gratis, aunque el precio no se hubiera movido.
+
+Con las 747 muestras completas del histórico:
+
+| métrica | valor |
+|---|---|
+| media que reportaba el panel | **−12,73 %** |
+| media corregida (vendiendo lo comprado) | **−3,03 %** |
+| mediana corregida | **−0,35 %** |
+| acierto corregido | **35,5 %** |
+
+El `esperado/mínimo` medido es 1,1111 exacto en las 747 filas: era el 10 % del parámetro de slippage, no el mercado.
+La corrección es lineal (aproximación), pero el orden de magnitud es indiscutible: el "todo pierde un 10 %" era un
+artefacto. Los datos en crudo (`esperado_atomico`, `minimo_atomico`, `salida_cotizada_lamports`) permiten recalcular
+cada fila sin volver a cotizar.
+
+## 2. El coste que mata: la renta de la cuenta del token
+
+Cada token nuevo crea una cuenta SPL que retiene renta. En esta wallet hay **1 cuenta vacía con 1.488.440 lamports
+(0,00148844 SOL)** retenidos. Los dos recibos de entrada verificados muestran:
+
+- compra de 0,01 SOL → delta real de la wallet **−0,0132 SOL** (−32 % solo en la entrada);
+- compra de 0,01 SOL → delta **−0,0117 SOL**.
+
+Con los recibos, el coste fijo estimado por ida y vuelta es **0,00160956 SOL** (gas 0,00005 + renta 0,00155956).
+Sobre un ticket de 0,01 SOL eso es el **16,1 %**. La tabla:
+
+| ticket SOL | coste fijo |
+|---|---|
+| 0,01 | 16,1 % |
+| 0,02 | 8,0 % |
+| 0,03 | 5,4 % |
+| 0,05 | 3,2 % |
+| 0,10 | 1,6 % |
+| 0,20 | 0,8 % |
+
+El saldo de la wallet lo confirma: **0,021454 → 0,017820 SOL (−16,9 %)** con solo dos operaciones reales y sin una
+pérdida grande de mercado (DOPE +8,4 % bruto, STONK +0,5 % bruto, SPCX ≈ −0,4 %). La diferencia es coste fijo.
+
+## 3. Ninguna regla tiene ventaja (ni con costes bajos)
+
+Las 9 reglas manuales de la fábrica, evaluadas sobre 37.833 muestras y 32.962 vivas, con el modelo de costes a 6 %,
+4 % y 2 %:
+
+| regla | n vivo | media 6 % | media 4 % | media 2 % | t (6 %) |
+|---|---|---|---|---|---|
+| M1 Retroceso en tendencia | 192 | −6,79 | −4,79 | −2,79 | −6,31 |
+| M2 Ruptura con volumen | 64 | −13,05 | −11,05 | −9,05 | −5,17 |
+| M3 Smart money compra | 151 | −6,49 | −4,49 | −2,49 | −3,99 |
+| M5 Rebote de sobreventa | 33 | −4,98 | −2,98 | −0,98 | −2,39 |
+| M6 Recién graduada | 45 | −11,70 | −9,70 | −7,70 | −1,81 |
+| M7 Tendencia + volumen + ATR | 354 | −6,35 | −4,35 | −2,35 | −17,40 |
+| M8 Ruptura confirmada | 26 | −8,90 | −6,90 | −4,90 | −7,41 |
+| M9 Retroceso con flujo | 42 | −7,92 | −5,92 | −3,92 | −1,82 |
+
+Ni siquiera a 2 % de costes (ticket grande + renta recuperada) hay una regla positiva. La mejor, M5, se queda en
+−0,98 %. Y en la sombra (precio real cotizado, sin TP/SL), las dos reglas con más muestra están exactamente en cero
+bruto: **M3 −0,02 % de media y −0,24 % de mediana en 463 muestras; M7 −0,78 % y −0,24 % en 160**.
+
+Conclusión: la ventaja no está en el retroceso de 5 minutos. No es un problema de parámetros; es que el patrón no
+tiene prima. Meter dinero aquí es pagar costes por una moneda justa.
+
+## 4. Lo que se ha cambiado
+
+### Medición (`trader/observatorio_gmgn.py`)
+
+- La sombra vende **la cantidad que la compra entrega** (`esperado_atomico`), no el mínimo con deslizamiento.
+- Cada muestra guarda `resultado_cotizado_pct` (ejecutable), `resultado_minimo_pct` (peor caso), `coste_ejecucion_pct`
+  y `metodo: "v2-cantidad-esperada"`.
+- El informe separa v2 de las antiguas y añade `media_cotizada_pct_legacy_corregida_aprox` y `sombra_historica`
+  (media, mediana y acierto corregidos de todo el histórico). Las filas viejas no se reescriben: se leen aparte.
+
+### Entrada (`trader/mercado_gmgn.py`)
+
+- La vuelta se cotiza con lo comprado y se calcula el **coste real de ida y vuelta** (comisión DEX + impacto).
+- Se rechaza si supera `coste_max_ruta_pct` (8 % por defecto). Antes solo se miraba el suelo contra el freno total.
+- El coste queda en la orden (`coste_ruta_pct`) para verlo en el panel.
+
+### Frenos (`trader/piloto.py`)
+
+- `coste_fijo()` estima gas + renta observada en los recibos y calcula el **ticket mínimo** para que el coste fijo no
+  pase de `coste_fijo_max_pct` (5 % por defecto).
+- Nueva puerta en `paso()`: si el ticket no llega, **no se compra** y el motivo dice cuánto subir. También bloquea
+  APOLO, porque las peticiones se ejecutan en el mismo `paso()`.
+- Nueva puerta de validación: con `fuente` distinta de `fabrica` y sin `permitir_sin_validacion`, no se opera. La
+  fuente `perfiles` es un banco de pruebas, no una estrategia.
+- Lectura cada 10 min de las cuentas de token (`rpc_lectura.cuentas_token`): cuántas hay vacías y cuánta renta
+  retienen. Es solo lectura; cerrar una cuenta exige firmar y no lo hace el bot.
+
+### Promoción (`trader/fabrica.py`)
+
+- `stats()` devuelve desviación y **t de Student**. Para promover se exige `t ≥ 2` además de media ≥ 1,5 %, 30
+  operaciones, 5 días y 3 tokens. Una media positiva con dispersión alta ya no basta.
+
+### Panel (`web/app.js`)
+
+- Línea de coste fijo, porcentaje del ticket y ticket mínimo; renta recuperable si la hay.
+- Aviso ámbar si la fuente no tiene ventaja validada, con botón explícito para permitir pruebas (queda registrado en
+  la config: `permitir_sin_validacion`).
+- El observatorio muestra el histórico corregido en vez de la media sesgada.
+
+### Pruebas
+
+`tests/test_costes_reales.py` (10 casos) cubre: la sombra vende lo comprado, el informe no mezcla v1/v2, se rechaza
+una ruta cara, se acepta una barata, el piloto se niega a operar por coste fijo, se niega por fuente sin validación,
+el ticket mínimo sale del tope, las cuentas vacías suman renta, el mínimo viable solo se calcula con ida y vuelta
+cerrada y la promoción exige t. Suite completa: **326 pruebas en verde** (antes 316).
+
+## 5. Qué falta para que gane dinero (y qué no voy a fingir)
+
+1. **Recuperar la renta**: cerrar la cuenta vacía devuelve 0,00148844 SOL. `gmgn-cli` no tiene comando para cerrar
+   cuentas; hay que hacerlo con Phantom/Solflare ("cerrar cuenta") o `spl-token close`. Mientras no se cierre, cada
+   token nuevo vuelve a retener ~0,0015–0,002 SOL.
+2. **Tamaño viable**: 0,05 SOL por operación como mínimo (coste fijo 3,2 %), mejor 0,1–0,2 SOL (1,6 % / 0,8 %). Con
+   0,0178 SOL en la wallet no se puede: hacen falta ~0,1 SOL libres (ticket + reserva + varios stops).
+3. **Una ventaja real**: hoy no la hay. La fábrica debe encontrarla y demostrarla en vivo (30 operaciones, t ≥ 2, 5
+   días, 3 tokens) antes de que el piloto toque dinero. Mientras `promovidas` esté vacío, la fuente `fabrica` no
+   opera: es el comportamiento correcto, no un fallo.
+4. **No usar `perfiles` con dinero real.** Es una prueba de filtros, sin validación. El botón de permiso existe para
+   que la decisión sea consciente, no para saltarse el freno.
+5. **Si se quiere investigar de verdad**, los datos dicen dónde mirar: horizontes más largos (el ruido de 5 min se
+   come cualquier prima), activos con liquidez real (SOL/BTC) donde el coste fijo es despreciable, o copy-trade de
+   wallets con historial verificable —no señales de retroceso en memes de 100k$.
+6. **No bajar el listón de costes para que algo pase.** A 0,05 SOL el 6 % simulado es realista; a 0,2 SOL sobra. Si
+   se baja el 6 % sin subir el ticket, se está maquillando el resultado, no mejorándolo.
+
+## 6. Verificación
+
+```powershell
+cd C:\Users\yosoy\Projects\dmn-trader
+python -m pytest -q                      # 326 en verde
+python -c "from trader import piloto as P; print(P.coste_fijo())"
+python -c "from trader import observatorio_gmgn as O; print(O.historia())"
+```
+
+En el panel, pestaña **Real → Seguridad**, debe aparecer el coste fijo, el ticket mínimo y el aviso de fuente.
+
+## 7. Despliegue en la Pi
+
+El código no tiene rutas de Windows ni dependencias nuevas. Para la Pi:
+
+```bash
+cd /home/dmn/dmn-trader
+git pull            # o copiar el árbol
+sudo systemctl restart dmn-trader
+curl -s localhost:8777/api/salud
+```
+
+La configuración del piloto vive en `datos/trader.db` (tabla `ajustes`), no en el código: al copiar el repo no se
+sobrescribe. Si se copia también `datos/trader.db`, se lleva el histórico y la config actual (piloto apagado,
+`fuente: perfiles`, 0,01 SOL). Con el código nuevo, ese estado **no operará** hasta subir el ticket y elegir fuente:
+es lo esperado.
