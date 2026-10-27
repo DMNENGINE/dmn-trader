@@ -123,7 +123,7 @@ tiene prima. Meter dinero aquí es pagar costes por una moneda justa.
 `tests/test_costes_reales.py` (10 casos) cubre: la sombra vende lo comprado, el informe no mezcla v1/v2, se rechaza
 una ruta cara, se acepta una barata, el piloto se niega a operar por coste fijo, se niega por fuente sin validación,
 el ticket mínimo sale del tope, las cuentas vacías suman renta, el mínimo viable solo se calcula con ida y vuelta
-cerrada y la promoción exige t. Suite completa: **335 pruebas en verde** (antes 316).
+cerrada y la promoción exige t. Suite completa: **342 pruebas en verde** (antes 316).
 
 ## 5. Qué falta para que gane dinero (y qué no voy a fingir)
 
@@ -149,7 +149,7 @@ cerrada y la promoción exige t. Suite completa: **335 pruebas en verde** (antes
 
 ```powershell
 cd C:\Users\yosoy\Projects\dmn-trader
-python -m pytest -q                      # 335 en verde
+python -m pytest -q                      # 342 en verde
 python -c "from trader import piloto as P; print(P.coste_fijo())"
 python -c "from trader import observatorio_gmgn as O; print(O.historia())"
 ```
@@ -206,3 +206,44 @@ puede ser un día de risk-on; exactamente lo que el punto 3 va a separar.
 
 Deslizamiento medido en las dos entradas reales: **0,000 %** (llenaron justo lo cotizado). Gas 0,000015 SOL; renta
 0,00148844 y 0,00155956 SOL. A este tamaño el coste no es el slippage: es la renta.
+
+## 9. Renta: el ejecutor está hecho, la firma no está en el PC
+
+Cerrar cuentas de token exige firmar una transacción `CloseAccount` con la clave de la wallet. En este PC **no está
+esa clave**: `GMGN_PRIVATE_KEY` (en `~/.config/gmgn/.env`) es la clave Ed25519 de autenticación de la API, y los swaps
+los firma GMGN en su servidor. La wallet es de GMGN y el PC solo manda la orden. Por eso no puedo automatizarlo hoy
+sin que exportes la clave.
+
+Lo que sí queda hecho y probado (`trader/renta.py`):
+
+- **Detecta** las cuentas vacías y su renta. En vivo ahora: **1 cuenta (USDC vacía) con 0,00148844 SOL**.
+- **Firma y envía** si existe `DMN_SOLANA_KEY` (JSON de 64 bytes, base58 o PEM), con estas salvaguardas: solo cuentas
+  vacías, solo del dueño, la clave tiene que corresponder a la wallet (si no, aborta), lotes de hasta 8 cuentas, una
+  sola firma por lote, confirmación por `getSignatureStatuses`, y registro en `renta_cierres`. Nunca imprime ni
+  registra la clave.
+- **Sin clave no hace nada**: `SinClave` con instrucciones. El modo por defecto es plan (sin `--cerrar --si`).
+- **Piloto**: flag `cerrar_cuentas` (apagado por defecto). Si se enciende y hay `DMN_SOLANA_KEY`, tras quedar plano
+  reclama la renta como mucho una vez por hora.
+- **Panel**: muestra la renta recuperable, cuántas cuentas hay y el comando exacto.
+
+Cómo usarlo:
+
+```powershell
+# opción A: exportar la clave a un archivo FUERA del repo (permisos solo para tu usuario)
+setx DMN_SOLANA_KEY "C:\ruta\segura\wallet.json"      # o variable de sesión
+python -m trader.renta <DIRECCION_DE_TU_CARTERA>                 # plan
+python -m trader.renta <DIRECCION_DE_TU_CARTERA> --cerrar --si   # firma y envía
+```
+
+```powershell
+# opción B: sin exportar nada, desde el móvil
+# Phantom/Solflare → cuenta → cerrar cuenta (devuelve la renta a la wallet)
+```
+
+**Aviso de seguridad**: una clave en disco es control total de la wallet. Si la exportas, que sea a una carpeta fuera
+del repo, con permisos restringidos, y mejor en una wallet caliente con fondos limitados —nunca la principal—. El
+bot no la necesita para operar: GMGN firma los swaps. Solo la necesita para cerrar cuentas, y eso puede hacerse a
+mano una vez al día.
+
+Pruebas: `tests/test_renta.py` (7 casos) cubre detección, rechazo sin clave, rechazo de clave ajena, estructura de la
+transacción `CloseAccount`, ida y vuelta base58, envío con una sola firma y el hook del piloto. Suite: **342 en verde**.

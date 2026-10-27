@@ -5,7 +5,7 @@ vigila el propio GMGN. Solo una orden suya a la vez; la anula si no entra a tiem
 Frenos duros: pérdida máxima del total (se apaga), pausa tras 2 stops seguidos, tope de operaciones al día, reserva de SOL
 para comisiones, enfriamiento por token tras un stop. Corre donde está gmgn-cli con la key (el PC); la configuración la
 pone el panel de la central y llega aquí con la respuesta de la sincronía de real.py."""
-import json, threading, time, math, urllib.request, uuid
+import json, os, threading, time, math, urllib.request, uuid
 from decimal import Decimal, InvalidOperation
 from . import conciencia, db, onchain, real, contabilidad_gmgn as CG, supervision_gmgn as SG, contrafactual as CF
 from .presupuesto_gmgn import EntradaNoEnviada, presupuesto, PRIORIDAD, PROPINA
@@ -19,7 +19,7 @@ CADA_VELAS = 300
 DEFECTO = {'activo': False, 'tarea': 'memes_sol', 'por_op_sol': 0.01, 'perdida_max_sol': 0.008, 'reserva_sol': 0.005,
            'max_ops_dia': 6, 'umbral': 6, 'atr_max': 8.0, 'espera_min': 45, 'pausa_stops_h': 3, 'enfriar_token_h': 6,
            'gestion': True, 'ia': True, 'smart_salida_usd': 300.0, 'ia_conf_min': 0.7, 'fuente': 'fabrica',
-           'coste_max_ruta_pct': 8.0, 'coste_fijo_max_pct': 5.0, 'permitir_sin_validacion': False,
+           'coste_max_ruta_pct': 8.0, 'coste_fijo_max_pct': 5.0, 'permitir_sin_validacion': False, 'cerrar_cuentas': False,
            'conciliado': 0}
 # conciliado: marca de tiempo del botón «Ya lo revisé» del panel (desbloquea entradas tras revisar GMGN a mano)
 # fuente 'fabrica': solo opera las estrategias que la fábrica ha PROMOVIDO (ganan en vivo); 'retroceso': el escáner antiguo
@@ -705,6 +705,16 @@ def paso():
             except Exception:
                 e['renta'] = {'error': 'consulta no disponible', 'ts': ahora}
             e['renta_ts'] = ahora
+        if c.get('cerrar_cuentas') and os.environ.get('DMN_SOLANA_KEY') and ahora - (e.get('renta_cierre_ts') or 0) >= 3600:
+            e['renta_cierre_ts'] = ahora
+            try:
+                from . import renta
+                r = renta.cerrar(w, confirmar=True, maximo=4)
+                if r.get('enviado'):
+                    _log(e, f"🧹 Renta recuperada de {len(r['cuentas'])} cuenta(s): {r['recuperable_sol']} SOL")
+                    e['renta'] = {**(e.get('renta') or {}), 'recuperable_sol': 0.0, 'vacias': 0, 'ts': ahora}
+            except Exception:
+                pass
         hoy = time.strftime('%Y-%m-%d')
         n_hoy = sum(1 for o in e.get('ops') or [] if time.strftime('%Y-%m-%d', time.localtime(o['creada'])) == hoy and o['resultado'] != 'no_entro')
         cf = coste_fijo(c) if c.get('coste_fijo_max_pct') else None

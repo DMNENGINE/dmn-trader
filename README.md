@@ -22,6 +22,9 @@ Simulador profesional de trading con **datos reales** (Yahoo Finance) y dinero *
    Antes de comprar se exige que el coste fijo (gas + renta de la cuenta del token) no pase del 5 % del importe, que la ruta de
    ida y vuelta no pase del 8 % y que la fuente tenga una estrategia que haya ganado en vivo (o permiso explícito). El ticket
    mínimo viable se calcula con los recibos reales. Ver `AUDITORIA-2026-10-27.md`.
+   **Renta:** cada token nuevo retiene ~0,0015–0,002 SOL en su cuenta. El panel muestra cuánto hay recuperable; se cierra con
+   `python -m trader.renta <wallet> --cerrar --si` (requiere `DMN_SOLANA_KEY`; GMGN firma los swaps, no las cuentas) o desde
+   Phantom/Solflare. Con `cerrar_cuentas` activo, el piloto la reclama solo si hay clave.
 6. Otros equipos (p. ej. una Raspberry Pi) se unen como nodos: en la pestaña, «Permitir que otros equipos se unan» → «Datos para unir…».
 
 El paquete está firmado con la clave de DMNENGINE (`FIRMA.json`): APOLO solo carga su pestaña dentro del panel si la firma cuadra.
