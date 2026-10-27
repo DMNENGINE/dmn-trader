@@ -262,3 +262,23 @@ Con autorización explícita para arriesgar el capital actual (0,017819589 SOL),
 Esto es una prueba de tubería con dinero real, no una apuesta a que gane: a 0,01 SOL el coste fijo se come el 16 %.
 La pieza que falta para el fondo autónomo es la escalera (shadow → papel → exploración → explotación) y el asignador;
 el sobre y el supervisor ya están.
+
+## 11. Skill completo: cartera, entrenador y `autotrading` (27-oct, 16:45)
+
+- **Cartera** (`trader/cartera.py`): escalera `shadow → exploración → explotación → retirada`. Sube con n≥30, t≥2,
+  mediana ≥ +1 % y ≥1 régimen; para explotación exige ≥5 operaciones vivas positivas y ≥2 regímenes; baja sola con
+  vivo negativo o decadencia. El asignador elige la de mejor cota inferior (`media − 1,96·sd/√n`) y fija el ticket
+  (mínimo 0,0322 SOL). Se usa con `fuente: "cartera"`; no se activa sola.
+- **Entrenador** (`trader/entrenador.py`): cada 10 min, si el bot está plano, vigila que fábrica y laboratorio sigan
+  vivos, cuenta las candidatas del salón y solo empuja una evolución si la fábrica lleva 2 h parada (nunca al
+  arrancar). En vivo: **20 candidatas, 20 en el salón**.
+- **La sombra ya rota las candidatas del salón** además de las manuales: las estrategias generadas reciben cohorte
+  prospectiva y pueden subir la escalera. Ese es el círculo de autoentrenamiento.
+- **APOLO `autotrading`**: `estado`, `configurar` (exige `confirmar: "ACTIVO DINERO REAL"`), `pausar`,
+  `detener_todo`. No elige tokens ni firma: fija el sobre y el piloto opera dentro. El paquete se re-firmó
+  (`FIRMA.json`, 115 archivos).
+
+Estado en vivo: M6 sigue en `shadow` (n=26, mediana +20,8 %, t=2,1, **regímenes=0**: sus muestras son de antes del
+etiquetado). En cuanto complete una muestra nueva con régimen pasará a `exploración`; con 0,0178 SOL la cartera dirá
+«capital insuficiente» hasta que haya ≥0,0372 SOL. El experimento de aprendizaje sigue aparte (0/2 operaciones, APOLO
+vetando).

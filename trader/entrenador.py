@@ -47,7 +47,9 @@ def turno():
     # Si la evolución lleva más de 2 h parada con el bot plano, se empuja una ronda (la fábrica la hace cada 30 min;
     # esto es una recuperación, no una segunda programación).
     try:
-        if time.time() - float(fabrica._ultimo.get('evo') or 0) > 7200 and _lock.acquire(blocking=False):
+        evo = float(fabrica._ultimo.get('evo') or 0)
+        # Con evo=0 la fábrica acaba de arrancar y ya evoluciona sola: no se duplica.
+        if evo and time.time() - evo > 7200 and _lock.acquire(blocking=False):
             def empujar():
                 try:
                     fabrica.evolucionar()
