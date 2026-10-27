@@ -467,6 +467,24 @@ def r_autonomia_post(q, b):
     raise ValueError('accion: activar o pausar')
 
 
+@ruta('GET', '/api/cartera')
+def r_cartera(q, b):
+    from . import cartera
+    return cartera.resumen()
+
+
+@ruta('POST', '/api/cartera')
+def r_cartera_post(q, b):
+    """Escalera y asignador: recalcular estados o fijar el capital del fondo."""
+    from . import cartera
+    accion = (b or {}).get('accion')
+    if accion == 'evaluar':
+        return cartera.evaluar()
+    if accion == 'configurar':
+        return cartera.configurar((b or {}).get('capital_sol'))
+    raise ValueError('accion: evaluar o configurar')
+
+
 _GRAFO = {}
 
 

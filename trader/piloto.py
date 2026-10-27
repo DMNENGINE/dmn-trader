@@ -96,7 +96,12 @@ def estado():
         au = AU.estado()
     except Exception:
         au = None
-    return {**actual, 'renta': actual.get('renta') or db.ajuste('gmgn_renta'), 'autonomia': au, 'observatorio': informe, 'observatorio_servicio': db.ajuste('gmgn_observatorio_servicio'), 'ops': operaciones, 'cfg': cfg(), 'lab': lab, 'fabrica': fab, 'conciencia': con, 'futuros': fut, 'costes': coste_fijo(cfg()),
+    try:
+        from . import cartera as CA
+        ca = CA.resumen()
+    except Exception:
+        ca = None
+    return {**actual, 'renta': actual.get('renta') or db.ajuste('gmgn_renta'), 'autonomia': au, 'cartera': ca, 'observatorio': informe, 'observatorio_servicio': db.ajuste('gmgn_observatorio_servicio'), 'ops': operaciones, 'cfg': cfg(), 'lab': lab, 'fabrica': fab, 'conciencia': con, 'futuros': fut, 'costes': coste_fijo(cfg()),
             'modo_sin_validacion': (cfg().get('fuente') or 'fabrica') != 'fabrica', 'promovidas': len((fab or {}).get('promovidas') or []), 'coherencia': coherencia(cfg()),
             'supervision': SG.estado(actual, cfg(), fab), 'contabilidad_orden': CG.resumen(actual['orden']) if actual.get('orden') else None}
 
@@ -733,7 +738,7 @@ def paso():
             motivo = (f"coste fijo {cf['fijo_sol']:.5f} SOL ({cf['pct_del_ticket']:.1f} % de {c['por_op_sol']} SOL por operación): "
                       f"con este tamaño cada ida y vuelta nace perdiendo; sube por_op_sol a {cf['ticket_minimo_sol']} SOL "
                       f"o recupera la renta de las cuentas de token")
-        elif (c.get('fuente') or 'fabrica') != 'fabrica' and not c.get('permitir_sin_validacion'):
+        elif (c.get('fuente') or 'fabrica') not in ('fabrica', 'cartera') and not c.get('permitir_sin_validacion'):
             motivo = (f"la fuente «{c.get('fuente')}» no tiene una ventaja validada en vivo; usa la fuente fabrica "
                       f"(espera a que una estrategia gane en vivo) o marca permitir_sin_validacion para probar con dinero real")
         elif e.get('pausa_hasta', 0) > ahora:
@@ -771,6 +776,12 @@ def paso():
                 prom = fabrica.promovidas()
                 cand = fabrica.senales_ahora(prom, evitar) if prom else []
                 e['ultimo_scan'] = {'ts': ahora, 'top': cand[:6], 'promovidas': len(prom)}
+                buenos = cand
+            elif c.get('fuente') == 'cartera':
+                from . import fabrica, cartera
+                est = cartera.estrategia_activa()
+                cand = fabrica.senales_ahora([est], evitar) if est else []
+                e['ultimo_scan'] = {'ts': ahora, 'top': cand[:6], 'cartera': (est or {}).get('id')}
                 buenos = cand
             else:
                 cand = candidatos(evitar)
@@ -1086,4 +1097,6 @@ def arrancar():
         piloto_fut.arrancar()  # futuros por NinjaTrader (Sim101; la real solo si está en puente.json y en su cfg)
         from . import autonomia
         autonomia.arrancar()  # supervisor del sobre de aprendizaje (solo actúa si está activado)
+        from . import cartera
+        cartera.arrancar()  # escalera y asignador: evalúa cada 5 min, no gasta por sí solo
     return bool(_hilo['t'])

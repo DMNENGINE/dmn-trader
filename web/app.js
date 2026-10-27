@@ -762,11 +762,14 @@ function pintarSeguridad(p) {
   const cohLine = coh.stops_antes_de_apagar == null ? '' : `<div${coh.stops_antes_de_apagar < 3 ? ' style="color:var(--ambar)"' : ''}>Con un stop típico del 20 %, cada pérdida son ${n(coh.riesgo_por_stop_sol, 5)} SOL y el freno aguanta ${n(coh.stops_antes_de_apagar, 1)} stop(s) antes de apagar el piloto.</div>`;
   const au = p.autonomia || {};
   const auLine = au.modo ? `<div style="color:${au.activo ? 'var(--verde)' : 'var(--ambar)'}">Experimento ${esc(au.modo)}: ${au.activo ? 'ACTIVO' : 'parado'} · ${n(au.ops || 0, 0)}/${n(au.tope_ops || 0, 0)} ops · P&L ${sg(au.pnl_sol || 0, 6)} SOL · saldo ${au.saldo == null ? '—' : n(au.saldo, 4)} SOL${au.motivo ? ' · ' + esc(au.motivo) : ''}${au.activo ? ' <button id="auPausar" class="ambar">Pausar</button>' : ''}</div>` : '';
+  const ca = p.cartera || {};
+  const caLine = ca.estrategias && ca.estrategias.length ? `<div>Cartera: ${ca.activa ? `activa <b>${esc(ca.activa)}</b> · ticket ${n(ca.ticket, 4)} SOL` : `sin estrategia activa (${esc(ca.motivo || '')})`} · ${ca.estrategias.map(x => `${esc(x.id)} ${esc(x.estado)}`).join(' · ')}</div>` : '';
   $('#seLimites').innerHTML = `<div>Memecoins: ${n(c.por_op_sol, 3)} SOL por operación · se apaga si pierde ${n(c.perdida_max_sol, 3)} SOL desde ${p.saldo_inicio != null ? n(p.saldo_inicio, 4) + ' SOL' : '—'} · máximo ${c.max_ops_dia} operaciones al día · reserva ${n(c.reserva_sol, 3)} SOL para comisiones · tras 2 stops seguidos, pausa de ${c.pausa_stops_h} h.</div>
     ${costeLine}
     ${modoLine}
     ${cohLine}
     ${auLine}
+    ${caLine}
     <div>Futuros: ${fc.cuenta_real ? `cuenta ${esc(fc.cuenta_real)} · freno ${fc.real_perdida_dia} $/día · ${fc.qty} contrato(s)` : 'sin cuenta real'}.</div>
     <div class="tenue">Sin APOLO no se abre ninguna operación real. Los límites dependen de que el motor esté en marcha: no garantizan un máximo ante saltos de precio.</div>`;
   const pb = $('#sePermitir');
