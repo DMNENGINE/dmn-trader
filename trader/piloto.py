@@ -91,7 +91,7 @@ def estado():
         operaciones[i] = {**operaciones[i], 'contabilidad': CG.resumen(operaciones[i])}
     from . import observatorio_gmgn as O
     informe = O.informe()
-    return {**actual, 'observatorio': informe, 'observatorio_servicio': db.ajuste('gmgn_observatorio_servicio'), 'ops': operaciones, 'cfg': cfg(), 'lab': lab, 'fabrica': fab, 'conciencia': con, 'futuros': fut, 'costes': coste_fijo(cfg()),
+    return {**actual, 'renta': actual.get('renta') or db.ajuste('gmgn_renta'), 'observatorio': informe, 'observatorio_servicio': db.ajuste('gmgn_observatorio_servicio'), 'ops': operaciones, 'cfg': cfg(), 'lab': lab, 'fabrica': fab, 'conciencia': con, 'futuros': fut, 'costes': coste_fijo(cfg()),
             'modo_sin_validacion': (cfg().get('fuente') or 'fabrica') != 'fabrica', 'promovidas': len((fab or {}).get('promovidas') or []), 'coherencia': coherencia(cfg()),
             'supervision': SG.estado(actual, cfg(), fab), 'contabilidad_orden': CG.resumen(actual['orden']) if actual.get('orden') else None}
 

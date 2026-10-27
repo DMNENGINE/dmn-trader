@@ -295,6 +295,14 @@ def _bucle():
                         result=fn()
                         if name=='conciliacion' and result['estado'] in ('no_disponible','discrepancia'):errors.append({'tarea':name,'tipo':result['estado']})
                     except Exception as ex:errors.append({'tarea':name,'tipo':type(ex).__name__})
+                # Renta recuperable aunque el piloto esté apagado: la ve el panel y no depende de operar.
+                if time.time()-(db.ajuste('gmgn_renta_ts') or 0)>=600:
+                    try:
+                        from . import rpc_lectura
+                        db.poner_ajuste('gmgn_renta',{**rpc_lectura.cuentas_token(wallet),'ts':int(time.time())})
+                        db.poner_ajuste('gmgn_renta_ts',int(time.time()))
+                    except Exception:
+                        pass
                 today=datetime.datetime.now(datetime.timezone.utc).date()
                 for day in (today-datetime.timedelta(days=1),today):
                     report=informe(day.isoformat());db.ex('INSERT INTO gmgn_informes VALUES(?,?,?) ON CONFLICT(dia) DO UPDATE SET actualizado=excluded.actualizado,datos=excluded.datos',(day.isoformat(),int(time.time()),json.dumps(report,allow_nan=False)))
