@@ -246,4 +246,19 @@ bot no la necesita para operar: GMGN firma los swaps. Solo la necesita para cerr
 mano una vez al día.
 
 Pruebas: `tests/test_renta.py` (7 casos) cubre detección, rechazo sin clave, rechazo de clave ajena, estructura de la
-transacción `CloseAccount`, ida y vuelta base58, envío con una sola firma y el hook del piloto. Suite: **342 en verde**.
+transacción `CloseAccount`, ida y vuelta base58, envío con una sola firma y el hook del piloto. Suite: **348 en verde**.
+
+## 10. Modo aprendizaje en vivo (27-oct, 16:06)
+
+Con autorización explícita para arriesgar el capital actual (0,017819589 SOL), se activó el sobre:
+
+- ticket 0,01 SOL; reserva 0,005; pérdida máxima = todo el capital; **tope 2 operaciones**; coste fijo aceptado hasta
+  el 20 % (el real es 16,1 %, así que se acepta a sabiendas); fuente `perfiles` con permiso explícito.
+- Supervisor cada 30 s: apaga al llegar al tope, a la pérdida máxima o si el saldo no cubre otra entrada. Al pausar
+  **vuelve al modo estricto** (`permitir_sin_validacion=False`, `coste_fijo_max_pct=5`).
+- Primer escaneo: 9 candidatos, **9 vetos de APOLO, 0 compras**. Los vetos ya se están puntuando en
+  `gmgn_contrafactual` (30/60/120 min). Si APOLO sigue vetando, el experimento costará 0 SOL; también es un resultado.
+
+Esto es una prueba de tubería con dinero real, no una apuesta a que gane: a 0,01 SOL el coste fijo se come el 16 %.
+La pieza que falta para el fondo autónomo es la escalera (shadow → papel → exploración → explotación) y el asignador;
+el sobre y el supervisor ya están.
