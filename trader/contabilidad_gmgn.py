@@ -146,7 +146,18 @@ def resumen(o):
     roles={x['rol'] for x in rows};missing=[]
     if o.get('cerrada') and o.get('resultado') not in ('fallo_compra','no_entro'):
         missing=[role for role in ('entrada','salida') if role not in roles]
-    return {'recibos_verificados':len(verified),'recibos_pendientes':sum(x['estado']!='verificado' for x in rows),'firmas_faltantes':missing,'flujo_sol_identificado':sum(int(x['delta_lamports']) for _,x in verified)/1e9 if verified else None,'comision_red_sol':sum(int(x['comision_red_lamports']) for _,x in verified)/1e9 if verified else None,'variacion_cuentas_token_sol':sum(int(x['renta_cuentas_lamports']) for _,x in verified)/1e9 if verified else None,'token_neto_atomico':str(deltas),'posicion_con_recibos_cerrada':bool(closed),'costes_completos_confirmados':False,'pnl_sol':None}
+    # Deslizamiento medido: tokens recibidos frente a los declarados por la cotización (0 = llenó como se pidió).
+    slips=[]
+    for rol,x in verified:
+        if rol!='entrada':continue
+        try:
+            esperado=float(x.get('esperado_atomico'));delta=abs(float(x.get('delta_token_atomico')))
+            if esperado>0:slips.append((delta/esperado-1)*100)
+        except (TypeError,ValueError):pass
+    gas=sum(int(x.get('comision_red_lamports') or 0) for _,x in verified)/1e9
+    renta=sum(int(x.get('renta_cuentas_lamports') or 0) for _,x in verified)/1e9
+    return {'recibos_verificados':len(verified),'recibos_pendientes':sum(x['estado']!='verificado' for x in rows),'firmas_faltantes':missing,'flujo_sol_identificado':sum(int(x['delta_lamports']) for _,x in verified)/1e9 if verified else None,'comision_red_sol':sum(int(x['comision_red_lamports']) for _,x in verified)/1e9 if verified else None,'variacion_cuentas_token_sol':sum(int(x['renta_cuentas_lamports']) for _,x in verified)/1e9 if verified else None,'token_neto_atomico':str(deltas),'posicion_con_recibos_cerrada':bool(closed),'costes_completos_confirmados':False,'pnl_sol':None,
+            'slippage_entrada_pct':round(sum(slips)/len(slips),3) if slips else None,'gas_sol':round(gas,9),'renta_sol':round(renta,9),'coste_explicito_sol':round(gas+renta,9)}
 
 
 def confirmar(o):

@@ -1,7 +1,7 @@
 """Modo sombra, conciliacion e informe diario. Solo usa consultas de lectura."""
 import time,json,math,threading,datetime,hashlib
 from decimal import Decimal
-from . import db,real,supervision_gmgn as S,contabilidad_gmgn as C,rpc_lectura as RPC
+from . import db,real,supervision_gmgn as S,contabilidad_gmgn as C,rpc_lectura as RPC,contrafactual as CF
 
 _hilo=None
 
@@ -11,6 +11,7 @@ def preparar():
     db.ex('CREATE INDEX IF NOT EXISTS ix_gmgn_decisiones_ts ON gmgn_decisiones(ts)')
     db.ex('CREATE TABLE IF NOT EXISTS gmgn_sombra (clave TEXT PRIMARY KEY,wallet TEXT NOT NULL,token TEXT NOT NULL,regla TEXT NOT NULL,creada INTEGER NOT NULL,vence INTEGER NOT NULL,proxima INTEGER NOT NULL,estado TEXT NOT NULL,datos TEXT NOT NULL)')
     db.ex('CREATE TABLE IF NOT EXISTS gmgn_informes (dia TEXT PRIMARY KEY,actualizado INTEGER NOT NULL,datos TEXT NOT NULL)')
+    CF.preparar()
 
 def decision(tipo,regla='',token='',motivo='',datos=None,clave=None):
     preparar();now=int(time.time())
@@ -30,6 +31,9 @@ def evaluar_senal(wallet,b,config):
     if isinstance(hold,bool) or not isinstance(hold,int) or not 1<=hold<=288:raise ValueError('horizonte invalido')
     if isinstance(b.get('precio'),bool) or not isinstance(b.get('precio'),(int,float)) or not math.isfinite(b['precio']) or b['precio']<=0:raise ValueError('precio invalido')
     data={'importe_lamports':str(amount),'precio':b['precio'],'tp':b['tp'],'sl':b['sl'],'horizonte_min':hold*5}
+    regimen=db.ajuste('fab_regimen') or {}
+    if isinstance(regimen,dict) and regimen.get('ts'):
+        data['mercado']={'ch1h':regimen.get('ch1h'),'breadth':regimen.get('breadth'),'n':regimen.get('n')}
     # Persistir antes de consultar: reiniciar no repite una muestra ni inventa su precio.
     db.ex("INSERT OR IGNORE INTO gmgn_sombra VALUES(?,?,?,?,?,?,?,'consultando',?)",(key,wallet,token,rule,now,now+hold*300,now+hold*300,json.dumps(data)))
     try:
@@ -45,6 +49,21 @@ def evaluar_senal(wallet,b,config):
     except Exception as ex:
         db.ex("UPDATE gmgn_sombra SET estado='sin_cotizacion' WHERE clave=?",(key,))
         decision('sombra_rechazada',rule,token,'cotizacion_no_disponible',{'error_tipo':type(ex).__name__},key)
+
+def _tp_sl(p0,tp,sl,camino):
+    """Resultado de la política TP/SL sobre la trayectoria de fotos de 10 min. Si una foto ya está más allá del
+    nivel, se asume el nivel (aproximación: no se ve el máximo intra-vela)."""
+    tp_precio=p0*(1+tp/100);sl_precio=p0*(1-sl/100)
+    out={'camino_puntos':len(camino),'camino_desde':camino[0][0],'camino_hasta':camino[-1][0],
+         'camino_mfe_pct':round((max(p for _,p in camino)/p0-1)*100,2),'camino_mae_pct':round((min(p for _,p in camino)/p0-1)*100,2)}
+    for ts,p in camino:
+        if p<=sl_precio:
+            out.update(resultado_tp_sl_pct=-sl,salida_tp_sl='sl',salida_tp_sl_ts=ts);return out
+        if p>=tp_precio:
+            out.update(resultado_tp_sl_pct=tp,salida_tp_sl='tp',salida_tp_sl_ts=ts);return out
+    out.update(resultado_tp_sl_pct=round((camino[-1][1]/p0-1)*100,2),salida_tp_sl='tiempo',salida_tp_sl_ts=camino[-1][0])
+    return out
+
 
 def completar(maximo=2):
     from .mercado_gmgn import cotizar
@@ -67,6 +86,14 @@ def completar(maximo=2):
             data.update(salida_cotizada_lamports=str(quote['esperado']),salida_minima_lamports=str(quote['minimo']),
                         resultado_cotizado_pct=result,resultado_minimo_pct=resultado_minimo,metodo=metodo,
                         cotizada_ts=now,brecha_segundos=gap)
+            # Trayectoria con las fotos de 10 min ya guardadas: gratis y sin pedir más cotizaciones.
+            camino=[[row['creada'],float(data['precio'])]] if db.uno("SELECT 1 x FROM sqlite_master WHERE type='table' AND name='fab_muestras'") else []
+            if camino:
+                camino+=[[int(x['ts']),float(x['precio'])] for x in db.q(
+                    "SELECT ts,precio FROM fab_muestras WHERE token=? AND ts>? AND ts<=? AND precio>0 ORDER BY ts",(row['token'],row['creada'],now))]
+            if len(camino)>1:
+                data['camino']=camino[-97:]
+                data.update(_tp_sl(float(data['precio']),float(data['tp']),float(data['sl']),data['camino']))
             # Control simple a vencimiento, distinto del simulador TP/SL: solo fotos ya disponibles.
             if db.uno("SELECT 1 FROM sqlite_master WHERE type='table' AND name='fab_muestras'"):
                 photo=db.uno("SELECT precio,ts FROM fab_muestras WHERE token=? AND origen='vivo' AND ts BETWEEN ? AND ? ORDER BY ts DESC LIMIT 1",(row['token'],now-150,now))
@@ -152,10 +179,15 @@ def costes(margen_objetivo_pct=1.5):
     renta=rentas[math.ceil(.90*len(rentas))-1] if rentas else None
     cerradas=sum(x['posicion_con_recibos_cerrada'] for x in closed)
     fijo=(red+(renta or 0))/1e9
+    gas_medio=round(sum(x['gas_sol'] for x in closed)/len(closed),9) if closed else None
+    renta_media=round(sum(x['renta_sol'] for x in closed)/len(closed),9) if closed else None
+    slips=[x['slippage_entrada_pct'] for x in closed if isinstance(x.get('slippage_entrada_pct'),(int,float))]
+    slip_medio=round(sum(slips)/len(slips),3) if slips else None
     return {'recibos':len(values),'comision_red_sol':sum(int(x['comision_red_lamports']) for x in values)/1e9 if values else None,'variacion_cuentas_token_sol':sum(int(x['renta_cuentas_lamports']) for x in values)/1e9 if values else None,'operaciones_con_recibos_cerradas':cerradas,'costes_completos_confirmados':False,
             'importe_minimo_viable_sol':round(fijo/(margen_objetivo_pct/100),4) if cerradas and fijo>0 else None,
             'importe_minimo_sin_renta_sol':round(red/1e9/(margen_objetivo_pct/100),4) if cerradas and red>0 else None,
             'coste_fijo_por_operacion_sol':round(fijo,9) if cerradas else None,'renta_no_recuperada_sol':round(renta/1e9,9) if renta else None,
+            'gas_medio_sol':gas_medio,'renta_media_sol':renta_media,'slippage_entrada_medio_pct':slip_medio,
             'minimo_parcial_solo_red_sol':floor,'margen_hipotetico_pct':margen_objetivo_pct,
             'motivo_minimo':'el_minimo_parcial_excluye_tasas_propinas_renta_y_deslizamiento_no_demostrados','coste_simulacion_pct':6.0}
 
@@ -166,6 +198,15 @@ def _corregido(x):
         return (float(x['salida_cotizada_lamports'])*(float(x['esperado_atomico'])/float(x['minimo_atomico']))/float(x['importe_lamports'])-1)*100
     except (KeyError,TypeError,ValueError,ZeroDivisionError):
         return None
+
+
+def _regimen(x):
+    """Etiqueta de apetito de riesgo con la amplitud del ranking en el momento de la señal."""
+    m=x.get('mercado') or {}
+    b=m.get('breadth')
+    if isinstance(b,bool) or not isinstance(b,(int,float)) or not math.isfinite(b):
+        return 'sin_regimen'
+    return 'risk_on' if b>=0.6 else 'risk_off' if b<=0.4 else 'mixto'
 
 
 def historia():
@@ -181,12 +222,23 @@ def historia():
     def gana(vals):
         vals=limpio(vals);return round(100*sum(1 for v in vals if v>0)/len(vals),1) if vals else None
     corregidas=[_corregido(x) for x in viejas]
+    con_camino=[x for x in nuevas if isinstance(x.get('resultado_tp_sl_pct'),(int,float))]
+    regimenes={}
+    for x in nuevas:
+        regimenes.setdefault(_regimen(x),[]).append(x.get('resultado_cotizado_pct'))
     return {'n':len(filas),'v2':len(nuevas),'v1':len(viejas),
             'media_v2_pct':media([x.get('resultado_cotizado_pct') for x in nuevas]),
             'media_v1_pct':media([x.get('resultado_cotizado_pct') for x in viejas]),
             'media_v1_corregida_aprox_pct':media(corregidas),
             'mediana_v1_corregida_aprox_pct':mediana(corregidas),
-            'gana_v1_corregida_aprox_pct':gana(corregidas)}
+            'gana_v1_corregida_aprox_pct':gana(corregidas),
+            'con_camino':len(con_camino),'media_tp_sl_pct':media([x.get('resultado_tp_sl_pct') for x in con_camino]),
+            'media_hold_con_camino_pct':media([x.get('resultado_cotizado_pct') for x in con_camino]),
+            'ventaja_tp_sl_pct':(round((media([x.get('resultado_tp_sl_pct') for x in con_camino]) or 0)
+                                       -(media([x.get('resultado_cotizado_pct') for x in con_camino]) or 0),2)
+                                 if con_camino else None),
+            'por_regimen':[{'regimen':k,'n':len(v),'media_pct':media(v),'mediana_pct':mediana(v),'gana_pct':gana(v)}
+                           for k,v in sorted(regimenes.items())]}
 
 
 def informe(dia=None):
@@ -202,12 +254,21 @@ def informe(dia=None):
     def media(filas,clave):
         valores=[x[clave] for x in filas if isinstance(x.get(clave),(int,float)) and not isinstance(x.get(clave),bool) and math.isfinite(x[clave])]
         return sum(valores)/len(valores) if valores else None
+    con_camino=[x for x in nuevas if isinstance(x.get('resultado_tp_sl_pct'),(int,float))]
+    salidas={}
+    for x in con_camino:
+        k=str(x.get('salida_tp_sl'))
+        salidas[k]=salidas.get(k,0)+1
+    media_tp_sl=media(con_camino,'resultado_tp_sl_pct');media_hold=media(con_camino,'resultado_cotizado_pct')
     return {'dia_utc':date.isoformat(),'decisiones':counts,'motivos':reasons,'sombra_pendientes':pending,'sombra_completas':len(quotes),
             'sombra_metodo':'v2-cantidad-esperada' if nuevas else ('v1-minimo' if viejas else None),'sombra_v2':len(nuevas),'sombra_v1':len(viejas),
             'media_cotizada_pct':media(nuevas,'resultado_cotizado_pct'),'media_minima_pct':media(nuevas,'resultado_minimo_pct'),
             'media_cotizada_pct_legacy':media(viejas,'resultado_cotizado_pct'),
             'media_cotizada_pct_legacy_corregida_aprox':media([{'v':_corregido(x)} for x in viejas],'v'),
-            'sombra_historica':historia(),
+            'sombra_con_camino':len(con_camino),'media_tp_sl_pct':media_tp_sl,'media_hold_mismo_grupo_pct':media_hold,
+            'tp_sl_vs_hold_pct':None if media_tp_sl is None or media_hold is None else round(media_tp_sl-media_hold,2),
+            'salidas_tp_sl':salidas,
+            'sombra_historica':historia(),'contrafactual':CF.informe(),
             'comparaciones_control_hold':len(compared),'media_control_hold_pct':sum(x['control_hold_pct'] for x in compared)/len(compared) if compared else None,
             'control_no_simula_tp_sl':True,'cotizaciones_no_son_ejecuciones':True,'costes_acumulados':costes(),
             'conciliacion':db.ajuste('gmgn_conciliacion'),'validacion':db.ajuste('fabrica_validacion_v3'),
@@ -226,7 +287,7 @@ def _bucle():
                 tasks=[('conciliacion',lambda:conciliar(o))] if o and not e.get('intencion_entrada') else []
                 # Evitar que la investigacion consuma cuotas del broker mientras se gestiona riesgo real.
                 if not o and not e.get('intencion_entrada'):
-                    tasks.extend([('completar',completar),('escanear',lambda:escanear(wallet,P.cfg()))])
+                    tasks.extend([('completar',completar),('escanear',lambda:escanear(wallet,P.cfg())),('contrafactual',lambda:CF.procesar(2))])
                 if time.time()-(db.ajuste('gmgn_movimientos_ultimo') or 0)>=300:
                     db.poner_ajuste('gmgn_movimientos_ultimo',int(time.time()));tasks.append(('movimientos',lambda:movimientos(wallet)))
                 for name,fn in tasks:

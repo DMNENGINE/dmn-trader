@@ -80,6 +80,11 @@ def foto():
             if usd > 0:
                 a[0].add(w)
     ahora = int(time.time())
+    # Régimen de mercado: amplitud y cambio mediano del ranking en esta foto (apetito de riesgo de los memes).
+    cambios = sorted(v for v in (_num(t.get('price_change_percent1h')) for t in filas.values()) if v is not None)
+    reg = {'ts': ahora, 'ch1h': round(cambios[len(cambios) // 2], 2), 'breadth': round(sum(1 for v in cambios if v > 0) / len(cambios), 2), 'n': len(cambios)} if cambios else None
+    if reg:
+        db.poner_ajuste('fab_regimen', reg)
     n = 0
     for tok, t in filas.items():
         if tok in laboratorio_ia.NO_MEME or not _num(t.get('price')):
@@ -91,7 +96,8 @@ def foto():
              'snipers': _num(t.get('sniper_count')), 'smart_cnt': _num(t.get('smart_degen_count')), 'kol_cnt': _num(t.get('renowned_count')),
              'bots': _num(t.get('bot_degen_rate')), 'compras_ventas': b / s if s else None,
              'edad_h': (time.time() - (t.get('open_timestamp') or t.get('creation_timestamp') or time.time())) / 3600,
-             'sm_n': len(sm.get(tok, [()])[0]), 'sm_neto': round(sm.get(tok, [0, 0.0])[1])}
+             'sm_n': len(sm.get(tok, [()])[0]), 'sm_neto': round(sm.get(tok, [0, 0.0])[1]),
+             'm_ch1h': (reg or {}).get('ch1h'), 'm_breadth': (reg or {}).get('breadth')}
         try:
             db.ex('INSERT OR IGNORE INTO fab_muestras(ts,token,simbolo,origen,precio,f) VALUES(?,?,?,?,?,?)',
                   (ahora, tok, t.get('symbol') or '', 'vivo', float(t['price']), json.dumps(f)))

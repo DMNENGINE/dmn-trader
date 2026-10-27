@@ -7,7 +7,7 @@ para comisiones, enfriamiento por token tras un stop. Corre donde está gmgn-cli
 pone el panel de la central y llega aquí con la respuesta de la sincronía de real.py."""
 import json, threading, time, math, urllib.request, uuid
 from decimal import Decimal, InvalidOperation
-from . import conciencia, db, onchain, real, contabilidad_gmgn as CG, supervision_gmgn as SG
+from . import conciencia, db, onchain, real, contabilidad_gmgn as CG, supervision_gmgn as SG, contrafactual as CF
 from .presupuesto_gmgn import EntradaNoEnviada, presupuesto, PRIORIDAD, PROPINA
 
 CFG, EST = 'piloto_cfg', 'piloto_estado'
@@ -774,6 +774,7 @@ def paso():
                     break
                 from . import observatorio_gmgn as O
                 O.decision('entrada_vetada', x.get('est_id', ''), x['token'], 'veto_ia')
+                CF.registrar(x['token'], x.get('precio'), regla=x.get('est_id', ''), motivo=motivo, origen='veto_ia')
                 _log(e, f"🧠 APOLO veta {x['simbolo']}: {motivo}")
                 e.setdefault('enfriar', {})[x['token']] = ahora + 3600
             if b and b.get('estrategia'):
@@ -935,7 +936,7 @@ def candidatas_perfil(perfil, n=8):
             if (t.get('liquidity') or 0) < p['liquidez'] or ('top10' in p and (t.get('top_10_holder_rate') is None or t['top_10_holder_rate'] > p['top10']))                     or ('edad_h' in p and (not nacido or time.time() - nacido < p['edad_h'] * 3600)):
                 continue
         nacido = t.get('open_timestamp') or t.get('creation_timestamp')
-        res.append({'simbolo': t.get('symbol'), 'token': t['address'], 'liquidez': round(t.get('liquidity') or 0), 'volumen_1h': round(t.get('volume') or 0),
+        res.append({'simbolo': t.get('symbol'), 'token': t['address'], 'precio': t.get('price'), 'liquidez': round(t.get('liquidity') or 0), 'volumen_1h': round(t.get('volume') or 0),
                     'cambio_5m': t.get('price_change_percent5m'), 'cambio_1h': t.get('price_change_percent1h'), 'rug': t.get('rug_ratio'),
                     'top10': t.get('top_10_holder_rate'), 'edad_h': round((time.time() - nacido) / 3600, 1) if nacido else None})
         if len(res) >= n:
@@ -991,6 +992,7 @@ def _probar_perfil(e, c, w, evitar, perfil):
             motivo = str(r.get('motivo') or '')[:160]
             if str(r.get('decision', '')).lower().startswith('vet') and real._f(r.get('confianza')) >= 0.6:
                 _log(e, f"🧠 APOLO veta {simbolo} ({perfil}): {motivo}")
+                CF.registrar(x['token'], x.get('precio'), regla='apolo-' + perfil, motivo=motivo, origen='veto_ia')
                 e.setdefault('enfriar', {})[x['token']] = ahora + 3600
                 continue
         try:
@@ -998,6 +1000,7 @@ def _probar_perfil(e, c, w, evitar, perfil):
             return True
         except EntradaNoEnviada as ex:
             _log(e, f"🧠 {simbolo} ({perfil}) no entra: {str(ex)[:120]}")
+            CF.registrar(x['token'], x.get('precio'), regla='filtro-' + perfil, motivo=str(ex), origen='filtro')
             e.setdefault('enfriar', {})[x['token']] = ahora + 3600
             evitar = evitar | {x['token']}
     return None

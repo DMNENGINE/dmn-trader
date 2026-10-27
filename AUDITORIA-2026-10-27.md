@@ -123,7 +123,7 @@ tiene prima. Meter dinero aquí es pagar costes por una moneda justa.
 `tests/test_costes_reales.py` (10 casos) cubre: la sombra vende lo comprado, el informe no mezcla v1/v2, se rechaza
 una ruta cara, se acepta una barata, el piloto se niega a operar por coste fijo, se niega por fuente sin validación,
 el ticket mínimo sale del tope, las cuentas vacías suman renta, el mínimo viable solo se calcula con ida y vuelta
-cerrada y la promoción exige t. Suite completa: **326 pruebas en verde** (antes 316).
+cerrada y la promoción exige t. Suite completa: **335 pruebas en verde** (antes 316).
 
 ## 5. Qué falta para que gane dinero (y qué no voy a fingir)
 
@@ -149,7 +149,7 @@ cerrada y la promoción exige t. Suite completa: **326 pruebas en verde** (antes
 
 ```powershell
 cd C:\Users\yosoy\Projects\dmn-trader
-python -m pytest -q                      # 326 en verde
+python -m pytest -q                      # 335 en verde
 python -c "from trader import piloto as P; print(P.coste_fijo())"
 python -c "from trader import observatorio_gmgn as O; print(O.historia())"
 ```
@@ -171,3 +171,38 @@ La configuración del piloto vive en `datos/trader.db` (tabla `ajustes`), no en 
 sobrescribe. Si se copia también `datos/trader.db`, se lleva el histórico y la config actual (piloto apagado,
 `fuente: perfiles`, 0,01 SOL). Con el código nuevo, ese estado **no operará** hasta subir el ticket y elegir fuente:
 es lo esperado.
+
+## 8. Instrumentación añadida después (misma tarde)
+
+Cuatro piezas para que el bot deje de decidir a ciegas:
+
+1. **Contrafactual de filtros** (`trader/contrafactual.py`). Cada veto de APOLO y cada rechazo del filtro guarda token,
+   precio y hora. A los 30/60/120 min se resuelve con la foto de 10 min (`fab_muestras`) o con el precio actual, y se
+   calcula el retorno. El informe da, por filtro: n, media, mediana, % que sube, % que cae más de 10 %, % que sube más
+   de 20 % y un veredicto (`util` / `contraproducente` / `sin_concluir`). Un filtro que veta y lo vetado cae suma; si
+   veta y lo vetado sube, cuesta dinero. Antes, en modo `perfiles`, los vetos ni se guardaban.
+2. **Trayectoria en la sombra.** Al cerrar una muestra se reconstruye el camino con las fotos de 10 min ya guardadas
+   (coste cero) y se evalúa la política TP/SL real: `resultado_tp_sl_pct`, `salida_tp_sl`, MFE/MAE. El informe compara
+   TP/SL contra aguantar en el mismo subconjunto de muestras. Limitación: 10 min de resolución no ve el máximo
+   intra-vela, así que subestima toques de TP y de SL por igual.
+3. **Régimen de mercado.** `fabrica.foto()` guarda cada 10 min la mediana del cambio 1 h y la amplitud (breadth) del
+   ranking; la sombra etiqueta cada señal con ese régimen y el histórico agrupa por `risk_on` / `mixto` / `risk_off`.
+   Sin esto no se distingue una regla de un día de apetito por el riesgo.
+4. **Coste medido por operación.** `contabilidad_gmgn.resumen()` añade deslizamiento (tokens recibidos / declarados),
+   gas y renta; `costes()` agrega medias. Ya no hay que suponer: se mide.
+
+### Primeros números con el método corregido (182 muestras del 27-oct)
+
+| regla | n | media | mediana | acierto |
+|---|---|---|---|---|
+| M6 Recién graduada con fuerza | 22 | +28,63 % | +26,46 % | 72,7 % |
+| M3 Smart money compra | 93 | −0,97 % | +0,45 % | 58,1 % |
+| M7 Tendencia + volumen + ATR | 53 | −0,10 % | −0,02 % | 41,5 % |
+| M9 Retroceso con flujo | 10 | −23,21 % | −24,20 % | 10,0 % |
+
+M6 es el primer candidato serio: con la medición sesgada parecía −30 %; corregida, da mediana +26,5 % y 73 % de
+acierto. **No es una promoción**: 22 muestras, todas de hoy, sin régimen etiquetado todavía. Puede ser una regla o
+puede ser un día de risk-on; exactamente lo que el punto 3 va a separar.
+
+Deslizamiento medido en las dos entradas reales: **0,000 %** (llenaron justo lo cotizado). Gas 0,000015 SOL; renta
+0,00148844 y 0,00155956 SOL. A este tamaño el coste no es el slippage: es la renta.
