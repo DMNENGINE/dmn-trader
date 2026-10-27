@@ -92,7 +92,7 @@ def estado():
     from . import observatorio_gmgn as O
     informe = O.informe()
     return {**actual, 'observatorio': informe, 'observatorio_servicio': db.ajuste('gmgn_observatorio_servicio'), 'ops': operaciones, 'cfg': cfg(), 'lab': lab, 'fabrica': fab, 'conciencia': con, 'futuros': fut, 'costes': coste_fijo(cfg()),
-            'modo_sin_validacion': (cfg().get('fuente') or 'fabrica') != 'fabrica', 'promovidas': len((fab or {}).get('promovidas') or []),
+            'modo_sin_validacion': (cfg().get('fuente') or 'fabrica') != 'fabrica', 'promovidas': len((fab or {}).get('promovidas') or []), 'coherencia': coherencia(cfg()),
             'supervision': SG.estado(actual, cfg(), fab), 'contabilidad_orden': CG.resumen(actual['orden']) if actual.get('orden') else None}
 
 
@@ -654,6 +654,14 @@ def coste_fijo(c=None):
             'renta_observada': observada, 'recibos_entrada': len(rentas),
             'pct_del_ticket': None if pct is None else round(pct, 1),
             'ticket_minimo_sol': round(fijo / (tope / 100), 4) if tope else None, 'tope_pct': tope}
+
+
+def coherencia(c=None):
+    """Cuántos stops aguanta el freno con un stop típico del 20 %: avisa antes de que el primer stop apague el piloto."""
+    c = c or cfg()
+    riesgo = max(0.0, c['por_op_sol'] * 0.2)
+    return {'riesgo_por_stop_sol': round(riesgo, 5),
+            'stops_antes_de_apagar': round(c['perdida_max_sol'] / riesgo, 1) if riesgo else None}
 
 
 def paso():

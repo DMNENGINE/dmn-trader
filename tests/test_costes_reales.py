@@ -89,6 +89,11 @@ class CostesReales(unittest.TestCase):
         self.assertIsNotNone(c['importe_minimo_viable_sol']);self.assertGreater(c['importe_minimo_viable_sol'],c['importe_minimo_sin_renta_sol'] or 0)
         self.assertAlmostEqual(c['coste_fijo_por_operacion_sol'],(2*5000+20000+2000000)/1e9)
 
+    def test_coherencia_avisa_si_el_freno_no_aguanta_ni_un_stop(self):
+        c={**self.cfg(),'por_op_sol':0.0322,'perdida_max_sol':0.008}
+        self.assertAlmostEqual(P.coherencia(c)['stops_antes_de_apagar'],1.2)
+        self.assertEqual(P.coherencia({**c,'por_op_sol':0.01})['stops_antes_de_apagar'],4.0)
+
     def test_promocion_exige_significacion_no_solo_media(self):
         ruidoso=[(i,2.0 if i%2 else -2.0) for i in range(30)]
         self.assertLess(F.stats(ruidoso)['t'],2)

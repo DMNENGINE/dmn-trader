@@ -130,8 +130,10 @@ cerrada y la promoción exige t. Suite completa: **326 pruebas en verde** (antes
 1. **Recuperar la renta**: cerrar la cuenta vacía devuelve 0,00148844 SOL. `gmgn-cli` no tiene comando para cerrar
    cuentas; hay que hacerlo con Phantom/Solflare ("cerrar cuenta") o `spl-token close`. Mientras no se cierre, cada
    token nuevo vuelve a retener ~0,0015–0,002 SOL.
-2. **Tamaño viable**: 0,05 SOL por operación como mínimo (coste fijo 3,2 %), mejor 0,1–0,2 SOL (1,6 % / 0,8 %). Con
-   0,0178 SOL en la wallet no se puede: hacen falta ~0,1 SOL libres (ticket + reserva + varios stops).
+2. **Tamaño viable**: 0,05 SOL por operación como mínimo (coste fijo 3,2 %), mejor 0,1 SOL (1,6 %; es el tope duro del
+   panel: `poner_cfg` no deja pasar de 0,1). Con 0,0178 SOL en la wallet no se puede: hacen falta ~0,1 SOL libres
+   (ticket + reserva + varios stops). Si se sube el ticket, hay que subir también `perdida_max_sol`: con 0,0322 SOL y
+   un freno de 0,008, el primer stop del 20 % apaga el piloto. El panel muestra cuántos stops aguanta.
 3. **Una ventaja real**: hoy no la hay. La fábrica debe encontrarla y demostrarla en vivo (30 operaciones, t ≥ 2, 5
    días, 3 tokens) antes de que el piloto toque dinero. Mientras `promovidas` esté vacío, la fuente `fabrica` no
    opera: es el comportamiento correcto, no un fallo.
