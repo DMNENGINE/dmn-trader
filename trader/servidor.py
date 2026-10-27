@@ -473,6 +473,18 @@ def r_cartera(q, b):
     return cartera.resumen()
 
 
+@ruta('GET', '/api/entrenador')
+def r_entrenador(q, b):
+    from . import entrenador
+    return entrenador.estado()
+
+
+@ruta('POST', '/api/entrenador')
+def r_entrenador_post(q, b):
+    from . import entrenador
+    return entrenador.turno()
+
+
 @ruta('POST', '/api/cartera')
 def r_cartera_post(q, b):
     """Escalera y asignador: recalcular estados o fijar el capital del fondo."""

@@ -32,6 +32,11 @@
         "descripcion": "DINERO REAL: pide al piloto de DMN Trader comprar una memecoin de Solana (accion comprar + token = dirección del contrato + perfil conservador/moderado/agresivo + tp/sl en % + motivo) o salir de la posición abierta (accion salir + motivo). El piloto aplica sus límites (tope por operación, reserva, pérdida máxima, ops/día), comprueba la ruta y pone TP/SL verificados; puede rechazarla y te dice por qué. Es la ÚNICA vía para operar dinero real: nunca uses gmgn-cli swap por la terminal."
       },
       {
+        "nombre": "autotrading",
+        "riesgo": "escritura",
+        "descripcion": "Fondo autónomo de DMN Trader: estado del sobre de aprendizaje, la cartera (escalera) y el entrenador; configurar el sobre (capital, pérdida máxima y tope de operaciones; exige confirmar «ACTIVO DINERO REAL»), pausar o detener todo. No firma transacciones ni elige tokens: fija los límites y el piloto opera dentro de ellos."
+      },
+      {
         "nombre": "trader_consultar",
         "riesgo": "lectura",
         "descripcion": "DMN Trader en solo lectura (dinero simulado, precios reales): precio, analisis, buscar, estado, cuentas, ordenes, tamano, diario, stats, examen, equity, estrategias, backtest, optimizar, escaner, alertas, avisos, reglas (sin cambios), enjambre [informe|noticias|lecciones|agente <id>], updown [mercados]."

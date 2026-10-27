@@ -17,7 +17,7 @@ APOLO arranca y vigila el motor de DMN Trader él solo (paquete `dmn-trader`). L
 - **`trader_consultar`** (solo lectura): mercado, estado, cuentas, diario, estadísticas, backtest, escáner, alertas, avisos e informes del enjambre.
 - **`trader_operar`** (cambia cosas, pide permiso): operar, cerrar, stops, reglas, cuentas, alertas, vigilancia y práctica.
 - **`trading_autopiloto`**: arrancar o parar el enjambre simulado SIEMPRE con duración y pérdida máxima (guardia de APOLO). No uses `enjambre iniciar` para eso.
-- **El piloto con dinero REAL nunca se maneja desde el chat**: solo desde la pestaña Trading del panel, con sus límites y confirmación. Si el usuario lo pide, explícale dónde.
+- **`autotrading`** (dinero real, pide confirmación): `estado`, `configurar` el sobre (capital, pérdida máxima, tope de operaciones; exige escribir «ACTIVO DINERO REAL»), `pausar` y `detener_todo`. No elige tokens ni firma transacciones: fija los límites y deja que el piloto opere dentro de ellos. Para una compra puntual sigue estando `trader_real_operar`.
 Si el motor no responde, dile que mire la pestaña **Trading → Motor** del panel (Python 3.10+ y numpy).
 
 ## Órdenes del script
@@ -68,6 +68,19 @@ Lo de arriba es simulado. Para el dinero de verdad hay dos herramientas y **ning
 7. **Modo práctica como entrenador:** tras `practica`, enséñale las últimas velas, pregúntale qué haría (comprar, vender, esperar, dónde el stop), ejecuta lo que decida y `avanzar`. No reveles el futuro: tú tampoco lo ves. Al terminar, `stats` + feedback honesto.
 8. **¿Listo para real?** Usa `examen`. Si no aprueba, di qué criterios faltan. Si aprueba, recomienda empezar con muy poco dinero y las mismas reglas.
 9. **Por voz:** frases cortas, sin tablas ni símbolos raros; redondea («Apple va a 343, sube un 1,3 % hoy»).
+
+## Autotrading (sobre de capital)
+`autotrading` es la vía para darle al bot un capital y dejarlo operar solo, con topes:
+- `estado`: sobre de aprendizaje, piloto, cartera (escalera), entrenador, renta y filtros puntuados.
+- `configurar`: activa el sobre (capital, pérdida máxima, tope de operaciones). Exige `confirmar: "ACTIVO DINERO REAL"`. El supervisor lo apaga solo al llegar al tope o a la pérdida máxima y restaura el modo estricto.
+- `pausar`: apaga el piloto.
+- `detener_todo`: pausa y deja el piloto apagado.
+
+Reglas:
+- Nunca inventes el capital ni la pérdida máxima. Si el usuario no los dice, pregunta una vez y propón un número pequeño.
+- No prometas rentabilidad. El sobre acota el daño; no crea ventaja.
+- Si la cartera dice «sin estrategia activa», no fuerces una entrada: explica que la escalera exige sombra suficiente (n, t, mediana, regímenes).
+- Si el bot lleva días sin operar y el usuario pregunta, enséñale el contrafactual de filtros y la sombra corregida: eso es lo que está aprendiendo.
 
 ## Material de apoyo (léelo con `leer_recurso_skill`)
 - `references/riesgo.md` — reglas de gestión de riesgo, tamaño de posición, R, drawdown.

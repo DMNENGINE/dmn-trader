@@ -91,14 +91,26 @@ def _cotas_inferiores(media, sd, n):
     return media - 1.96 * (sd / math.sqrt(n)) if n > 1 else media
 
 
+def candidatas(limite=12):
+    """Reglas que la cartera puede escalar: manuales + las que la fábrica haya metido en el salón."""
+    salida = [{**m, 'id': f'M{i + 1}', 'origen': 'manual'} for i, m in enumerate(F.MANUALES)]
+    for e in (db.ajuste('fabrica_salon') or []):
+        if len(salida) >= limite:
+            break
+        if isinstance(e, dict) and e.get('id') and e.get('conds') and e.get('hold'):
+            salida.append({'id': e['id'], 'nombre': e.get('nombre') or e['id'], 'conds': e['conds'],
+                           'sl_k': e.get('sl_k', 3), 'rr': e.get('rr', 2), 'hold': e['hold'], 'origen': 'salon'})
+    return salida[:limite]
+
+
 def evaluar():
     """Recalcula estados y elige la estrategia activa. No activa el piloto ni gasta dinero."""
     from . import piloto as P
     sombra, vivo = _metricas_shadow(), _metricas_live()
     previo = estado()
     estrategias = {}
-    for i, m in enumerate(F.MANUALES):
-        key = f'M{i + 1}'
+    for m in candidatas(20):
+        key = m['id']
         ms, ml = sombra.get(key) or {}, vivo.get(key) or {}
         e = dict((previo.get('estrategias') or {}).get(key) or {'estado': 'shadow', 'desde': int(time.time())})
         if e['estado'] == 'shadow':
@@ -154,13 +166,13 @@ def estrategia_activa():
     a = estado(); aid = a.get('activa')
     if not aid:
         return None
-    for i, m in enumerate(F.MANUALES):
-        if f'M{i + 1}' != aid:
+    for m in candidatas(20):
+        if m['id'] != aid:
             continue
         e = (a.get('estrategias') or {}).get(aid) or {}
         n = e.get('n_live') if (e.get('n_live') or 0) >= MIN['exploracion_n'] else e.get('n_shadow')
         med = e.get('mediana_live') if (e.get('n_live') or 0) >= MIN['exploracion_n'] else e.get('mediana_shadow')
-        return {**m, 'id': aid, 'nombre': m['nombre'],
+        return {**m, 'nombre': m.get('nombre') or aid,
                 'vivo': {'n': int(n or 0), 'medio': float(med or 0), 'gana_pct': float(e.get('gana_shadow') or 0)}}
     return None
 

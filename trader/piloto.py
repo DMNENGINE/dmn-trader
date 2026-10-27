@@ -101,7 +101,12 @@ def estado():
         ca = CA.resumen()
     except Exception:
         ca = None
-    return {**actual, 'renta': actual.get('renta') or db.ajuste('gmgn_renta'), 'autonomia': au, 'cartera': ca, 'observatorio': informe, 'observatorio_servicio': db.ajuste('gmgn_observatorio_servicio'), 'ops': operaciones, 'cfg': cfg(), 'lab': lab, 'fabrica': fab, 'conciencia': con, 'futuros': fut, 'costes': coste_fijo(cfg()),
+    try:
+        from . import entrenador as EN
+        en = EN.estado()
+    except Exception:
+        en = None
+    return {**actual, 'renta': actual.get('renta') or db.ajuste('gmgn_renta'), 'autonomia': au, 'cartera': ca, 'entrenador': en, 'observatorio': informe, 'observatorio_servicio': db.ajuste('gmgn_observatorio_servicio'), 'ops': operaciones, 'cfg': cfg(), 'lab': lab, 'fabrica': fab, 'conciencia': con, 'futuros': fut, 'costes': coste_fijo(cfg()),
             'modo_sin_validacion': (cfg().get('fuente') or 'fabrica') != 'fabrica', 'promovidas': len((fab or {}).get('promovidas') or []), 'coherencia': coherencia(cfg()),
             'supervision': SG.estado(actual, cfg(), fab), 'contabilidad_orden': CG.resumen(actual['orden']) if actual.get('orden') else None}
 
@@ -1099,4 +1104,6 @@ def arrancar():
         autonomia.arrancar()  # supervisor del sobre de aprendizaje (solo actúa si está activado)
         from . import cartera
         cartera.arrancar()  # escalera y asignador: evalúa cada 5 min, no gasta por sí solo
+        from . import entrenador
+        entrenador.arrancar()  # vigila la investigación cuando el bot está plano
     return bool(_hilo['t'])

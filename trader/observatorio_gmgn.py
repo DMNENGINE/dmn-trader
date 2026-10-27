@@ -111,8 +111,10 @@ def escanear(wallet,config):
     preparar();now=int(time.time());last=db.ajuste('gmgn_sombra_scan') or 0
     if now-last<300:return
     db.poner_ajuste('gmgn_sombra_scan',now)
-    # Rotar las reglas para que el limite de consultas no privilegie siempre M1.
-    rules=[{**m,'id':f'M{i+1}','vivo':{}} for i,m in enumerate(F.MANUALES)]
+    # Rotar las reglas para que el limite de consultas no privilegie siempre M1. Incluye las del salon de la
+    # fabrica: asi las estrategias generadas tambien reciben cohorte prospectiva y pueden subir la escalera.
+    from . import cartera
+    rules=[{**m,'vivo':{}} for m in cartera.candidatas(12)]
     offset=(now//300)%len(rules);rules=rules[offset:]+rules[:offset]
     candidates=F.senales_ahora(rules,max_velas=3)
     decision('escaneo',motivo='sin_senal' if not candidates else 'senales_solo_sombra')

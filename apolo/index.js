@@ -194,6 +194,42 @@ async function operarReal(args) {
   return 'PENDIENTE: el piloto aún no la ha procesado; consulta trader_real_estado en un minuto.';
 }
 
+async function autotrading(args) {
+  const accion = String(args.accion || '').toLowerCase();
+  if (accion === 'estado') {
+    const p = await motor('/piloto');
+    const au = p.autonomia || {}, ca = p.cartera || {}, en = p.entrenador || {}, cfg = p.cfg || {};
+    const obs = p.observatorio || {}, cf = obs.contrafactual || {};
+    return [
+      `Sobre de aprendizaje: ${au.activo ? 'ACTIVO' : 'parado'} · ${au.ops || 0}/${au.tope_ops || 0} ops · P&L ${(au.pnl_sol || 0).toFixed(6)} SOL · saldo ${au.saldo ?? '—'} SOL${au.motivo ? ' · ' + au.motivo : ''}`,
+      `Piloto: ${cfg.activo ? 'ACTIVO' : 'PARADO'} · ${cfg.por_op_sol} SOL/op · fuente ${cfg.fuente} · freno ${cfg.perdida_max_sol} SOL · coste fijo aceptado ${cfg.coste_fijo_max_pct} %`,
+      `Cartera: ${ca.activa ? 'activa ' + ca.activa + ' · ticket ' + ca.ticket + ' SOL' : 'sin estrategia activa (' + (ca.motivo || 'sin evaluar') + ')'}`,
+      `Escalera: ${(ca.estrategias || []).map(x => `${x.id} ${x.estado} (n ${x.n_shadow}, med ${x.mediana_shadow ?? '—'} %, t ${x.t_shadow ?? '—'}, reg ${x.regimenes})`).join(' · ') || 'sin evaluar'}`,
+      `Entrenador: ${en.estado || 'sin rondas'} · ${en.candidatas || 0} candidatas · salón ${en.salon || 0}${(en.acciones || []).length ? ' · ' + en.acciones.join(', ') : ''}`,
+      `Renta recuperable: ${p.renta && p.renta.recuperable_sol != null ? p.renta.recuperable_sol + ' SOL en ' + p.renta.vacias + ' cuenta(s)' : '—'}`,
+      `Filtros (60 min): ${(cf.resumen_60 || []).map(x => `${x.origen} ${x.regla}: mediana ${x.mediana} % n=${x.n} (${x.veredicto})`).join(' · ') || 'sin datos todavía'}`,
+      `Sombra: ${obs.sombra_v2 || 0} corregidas · mediana ${obs.sombra_historica?.mediana_v1_corregida_aprox_pct ?? '—'} % (histórico antiguo)`,
+    ].join('\n');
+  }
+  if (accion === 'configurar') {
+    if (args.confirmar !== 'ACTIVO DINERO REAL') throw new Error('para activar el sobre escribe confirmar="ACTIVO DINERO REAL"');
+    const a = await motor('/autonomia', { method: 'POST', body: JSON.stringify({ accion: 'activar', capital_sol: args.capital_sol, perdida_max_sol: args.perdida_max_sol, tope_ops: args.tope_ops ?? 2 }) });
+    return `Sobre activado: ${a.capital_sol} SOL, ${a.tope_ops} operaciones, pérdida máxima ${a.perdida_max_sol} SOL, coste fijo aceptado ${a.tope_coste_fijo_pct} %. Se apaga solo al llegar al tope o a la pérdida máxima.`;
+  }
+  if (accion === 'pausar') {
+    const a = await motor('/autonomia', { method: 'POST', body: JSON.stringify({ accion: 'pausar', motivo: args.motivo || 'APOLO' }) });
+    return `Pausado: ${a.motivo}. Piloto apagado y modo estricto restaurado.`;
+  }
+  if (accion === 'detener_todo') {
+    const a = await motor('/autonomia', { method: 'POST', body: JSON.stringify({ accion: 'pausar', motivo: args.motivo || 'APOLO: detener todo' }) });
+    await motor('/piloto/config', { method: 'POST', body: JSON.stringify({ activo: false }) });
+    return `TODO DETENIDO: ${a.motivo}. No se abrirá ninguna operación nueva.`;
+  }
+  throw new Error('accion: estado, configurar, pausar o detener_todo');
+}
+
+
+
 const ORDEN = { type: 'object', properties: { orden: { type: 'array', items: { type: 'string' }, description: 'p. ej. ["precio","BTC-USD"] o ["comprar","AAPL","10","sl=180","tp=210"]' } }, required: ['orden'] };
 
 module.exports = definirPlugin({
@@ -216,6 +252,18 @@ module.exports = definirPlugin({
         sl: { type: 'number', description: 'stop-loss en % (por defecto 15; máx. 30/40/60 según perfil)' }, motivo: { type: 'string', description: 'por qué, en una frase' } },
         required: ['accion', 'motivo'] },
       ejecutar: args => operarReal(args),
+    });
+    await apolo.registrarHerramienta({
+      nombre: 'autotrading', descripcion: 'Fondo autónomo: estado, configurar el sobre de aprendizaje, pausar o detener todo',
+      parametros: { type: 'object', properties: {
+        accion: { type: 'string', enum: ['estado', 'configurar', 'pausar', 'detener_todo'] },
+        capital_sol: { type: 'number', description: 'capital del sobre (por defecto, el saldo actual de la wallet)' },
+        perdida_max_sol: { type: 'number', description: 'pérdida máxima del experimento (por defecto, todo el capital)' },
+        tope_ops: { type: 'integer', description: 'número máximo de operaciones antes de apagarse (por defecto 2)' },
+        motivo: { type: 'string' },
+        confirmar: { type: 'string', description: 'para configurar hace falta escribir exactamente ACTIVO DINERO REAL' } },
+        required: ['accion'] },
+      ejecutar: args => autotrading(args),
     });
     await apolo.registrarHerramienta({ nombre: 'trader_consultar', descripcion: 'DMN Trader (lectura)', parametros: ORDEN, ejecutar: ({ orden }) => ejecutarCliente(validarOrden(orden, false)) });
     await apolo.registrarHerramienta({ nombre: 'trader_operar', descripcion: 'DMN Trader (operar, simulado)', parametros: ORDEN, ejecutar: ({ orden }) => ejecutarCliente(validarOrden(orden, true)) });
