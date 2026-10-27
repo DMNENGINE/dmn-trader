@@ -12,8 +12,8 @@ _hilo = None
 ESTADOS = ('shadow', 'exploracion', 'explotacion', 'retirada')
 TICKET_MINIMO = 0.0322  # medido: coste fijo ≤5 % con la renta actual
 REPARTO = {'explotacion': 0.60, 'exploracion': 0.25, 'colchon': 0.15}
-MIN = {'shadow_n': 30, 'shadow_t': 2.0, 'shadow_mediana': 1.0, 'regimenes': 2,
-       'exploracion_n': 5, 'exploracion_mediana': 0.5, 'explotacion_n': 20, 'decadencia_mediana': 0.0}
+MIN = {'shadow_n': 30, 'shadow_t': 2.0, 'shadow_mediana': 1.0, 'regimenes': 1,
+       'regimenes_explotacion': 2, 'exploracion_n': 5, 'exploracion_mediana': 0.5, 'explotacion_n': 20, 'decadencia_mediana': 0.0}
 
 
 def estado():
@@ -108,8 +108,9 @@ def evaluar():
         elif e['estado'] == 'exploracion':
             if ml.get('n', 0) >= MIN['exploracion_n'] and (ml.get('mediana_pct') is None or ml['mediana_pct'] < 0):
                 e = {'estado': 'retirada', 'desde': int(time.time()), 'motivo': 'en vivo negativo'}
-            elif ml.get('n', 0) >= MIN['exploracion_n'] and (ml.get('mediana_pct') or 0) >= MIN['exploracion_mediana']:
-                e = {'estado': 'explotacion', 'desde': int(time.time()), 'motivo': 'en vivo positivo'}
+            elif ml.get('n', 0) >= MIN['exploracion_n'] and (ml.get('mediana_pct') or 0) >= MIN['exploracion_mediana'] \
+                    and (ms.get('regimenes') or 0) >= MIN['regimenes_explotacion']:
+                e = {'estado': 'explotacion', 'desde': int(time.time()), 'motivo': 'en vivo positivo y 2 regímenes'}
         elif e['estado'] == 'explotacion':
             if ml.get('n', 0) >= MIN['explotacion_n'] and (ml.get('mediana_pct') or 0) < MIN['decadencia_mediana']:
                 e = {'estado': 'retirada', 'desde': int(time.time()), 'motivo': 'decadencia en vivo'}
