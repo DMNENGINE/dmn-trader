@@ -448,6 +448,25 @@ def r_piloto_cfg(q, b):
     return piloto.poner_cfg(b or {})
 
 
+@ruta('GET', '/api/autonomia')
+def r_autonomia(q, b):
+    from . import autonomia
+    return autonomia.estado()
+
+
+@ruta('POST', '/api/autonomia')
+def r_autonomia_post(q, b):
+    """Sobre de aprendizaje: activar con topes o pausar. No crea ventaja; solo acota el daño."""
+    from . import autonomia
+    accion = (b or {}).get('accion')
+    if accion == 'activar':
+        return autonomia.activar(capital_sol=(b or {}).get('capital_sol'), perdida_max_sol=(b or {}).get('perdida_max_sol'),
+                                 tope_ops=(b or {}).get('tope_ops', 2))
+    if accion == 'pausar':
+        return autonomia.pausar((b or {}).get('motivo') or 'orden manual')
+    raise ValueError('accion: activar o pausar')
+
+
 _GRAFO = {}
 
 
