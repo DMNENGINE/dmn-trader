@@ -28,12 +28,11 @@ class CostesReales(unittest.TestCase):
     def test_informe_no_mezcla_la_media_vieja_corregida_con_la_sesgada(self):
         O.preparar();ahora=int(time.time())
         db.ex("INSERT INTO gmgn_sombra VALUES('v1','w','t','M1',?,?,?,'completa',?)",(ahora,ahora+1,ahora+1,json.dumps({'resultado_cotizado_pct':-10.0,'importe_lamports':'10000000'})))
-        db.ex("INSERT INTO gmgn_sombra VALUES('v2','w','t2','M1',?,?,?,'completa',?)",(ahora,ahora+1,ahora+1,json.dumps({'resultado_cotizado_pct':1.0,'resultado_minimo_pct':-9.0,'coste_ejecucion_pct':0.6,'metodo':'v2-cantidad-esperada'})))
+        db.ex("INSERT INTO gmgn_sombra VALUES('v2','w','t2','M1',?,?,?,'completa',?)",(ahora,ahora+1,ahora+1,json.dumps({'resultado_cotizado_pct':1.0,'resultado_minimo_pct':-9.0,'metodo':'v2-cantidad-esperada'})))
         i=O.informe()
         self.assertEqual(i['sombra_v1'],1);self.assertEqual(i['sombra_v2'],1)
         self.assertAlmostEqual(i['media_cotizada_pct'],1.0)
         self.assertAlmostEqual(i['media_cotizada_pct_legacy'],-10.0)
-        self.assertAlmostEqual(i['media_coste_ejecucion_pct'],0.6)
 
     def test_entrada_rechaza_ruta_que_se_come_el_margen(self):
         e={'saldo_inicio':.1}

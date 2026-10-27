@@ -65,8 +65,7 @@ def completar(maximo=2):
             result=(quote['esperado']/importe-1)*100
             resultado_minimo=(quote['minimo']/importe-1)*100
             data.update(salida_cotizada_lamports=str(quote['esperado']),salida_minima_lamports=str(quote['minimo']),
-                        resultado_cotizado_pct=result,resultado_minimo_pct=resultado_minimo,
-                        coste_ejecucion_pct=(1-quote['esperado']/importe)*100,metodo=metodo,
+                        resultado_cotizado_pct=result,resultado_minimo_pct=resultado_minimo,metodo=metodo,
                         cotizada_ts=now,brecha_segundos=gap)
             # Control simple a vencimiento, distinto del simulador TP/SL: solo fotos ya disponibles.
             if db.uno("SELECT 1 FROM sqlite_master WHERE type='table' AND name='fab_muestras'"):
@@ -187,8 +186,7 @@ def historia():
             'media_v1_pct':media([x.get('resultado_cotizado_pct') for x in viejas]),
             'media_v1_corregida_aprox_pct':media(corregidas),
             'mediana_v1_corregida_aprox_pct':mediana(corregidas),
-            'gana_v1_corregida_aprox_pct':gana(corregidas),
-            'media_coste_ejecucion_pct':media([x.get('coste_ejecucion_pct') for x in nuevas])}
+            'gana_v1_corregida_aprox_pct':gana(corregidas)}
 
 
 def informe(dia=None):
@@ -207,7 +205,6 @@ def informe(dia=None):
     return {'dia_utc':date.isoformat(),'decisiones':counts,'motivos':reasons,'sombra_pendientes':pending,'sombra_completas':len(quotes),
             'sombra_metodo':'v2-cantidad-esperada' if nuevas else ('v1-minimo' if viejas else None),'sombra_v2':len(nuevas),'sombra_v1':len(viejas),
             'media_cotizada_pct':media(nuevas,'resultado_cotizado_pct'),'media_minima_pct':media(nuevas,'resultado_minimo_pct'),
-            'media_coste_ejecucion_pct':media(nuevas,'coste_ejecucion_pct'),
             'media_cotizada_pct_legacy':media(viejas,'resultado_cotizado_pct'),
             'media_cotizada_pct_legacy_corregida_aprox':media([{'v':_corregido(x)} for x in viejas],'v'),
             'sombra_historica':historia(),
