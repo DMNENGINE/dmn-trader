@@ -2,7 +2,7 @@
   "formato": "apolo-firma/1",
   "autor": "DMNENGINE",
   "clavePublica": "fwdqHj9gcc4wD68fHBkRnGm0VwQyYFrJcYryj+8lSCI=",
-  "fecha": "2026-10-27T20:49:21.972Z",
+  "fecha": "2026-10-29T00:07:34.931Z",
   "archivos": {
     ".gitattributes": "c230339ad0282ad80de83b1765c45682618096ad2f0de6c125263131e34ebe00",
     ".gitignore": "e855002a95f08d987f1c8288ec210ac6607695b2f8b00f404c2e4fca8ff12c84",
@@ -17,14 +17,15 @@
     "apolo/trader.py": "5e64845c2f7a7387a78635851391da6423ab5cffb445a6e964a06181d4974c43",
     "apolo/ui/trading.js": "053a592fa128f14eb796bbce00b2d230b2c6681d80a52a26a9d10a93de74b476",
     "apolo-plugin.json": "03c6e472cd586fc9fec88a1ae5801043aa5ff6aa4ec8ade3b9856dc2a6bded84",
-    "AUDITORIA-2026-10-27.md": "ec873edfcf3082efa8308f0a69b68467a701005f7af51990b5e3fa64a67b2b45",
+    "arranque-pc.ps1": "414b6e48fc3cfbb16d0d75470bc64fed95a938f3ff6385d9c72fdafc31fe1ca9",
+    "AUDITORIA-2026-10-27.md": "9e2ef04fe7fb208309683cfb102f91cd89b0b361c46d80e57e0f5dc6c779ffac",
     "enjambre-pc.bat": "baa52d6e7f2af2b79c9329d6c951e19a66484a2ef0f6690fcf108c1e2dd302a2",
     "GUARDIA-APOLO.md": "bdbc3f46402586fe74f4322583a05f9b6144f43d1f4d549bff9c05f6b07789c4",
     "iniciar.bat": "6c71e4e5e90e9d75ef2e6a2829adea048029ebddaea8abdac65a517ca767144c",
     "LICENSE": "3b4669b8aaf5302ba0c6923aae1a909aee01ca05743f47e472f7e8d777d21752",
     "ninjatrader/DmnPuente.cs": "41d36ee50b9cc54d008c8d33c5e58cfd6417879677178132d8952a6f5abaefb4",
     "parar-enjambre-pc.bat": "c66f08bfd50706a80787b675d6b8cd9d963bc3c15e6c40e6727a235ad259df21",
-    "README.md": "831ea0a9e35e8596eb0e6f50da6bac31b3cdd9f8f9149c3eaa646be82b003868",
+    "README.md": "61825dfe0a77d31d4e4a0e53397b441f7ecf03d4e65665825887d8dc66e26b20",
     "servidor-pc.bat": "74c2a97000e8145f019c3916ea08cca513e1e677108c044bf8dec0bd079e208d",
     "tests/central_fixture.py": "0fc716b5bb4247930a6d884904bde6ed3f88ebbd03badcb2696fb42899854c23",
     "tests/prueba_agente.py": "93c307ae28808376c20492326379257f4735f42b16110bb199bfc709132b41dd",
@@ -120,5 +121,5 @@
     "web/index.html": "f6bb3cd422cf961350ef17b260be6a10e108bf00752c07efe8ed894b10ea78c3",
     "web/vendor/lightweight-charts.js": "0c146b9bfbc6e5f19da1a0de876dae43023c332d5157d82f7575f9b7653ee519"
   },
-  "firma": "Whi17OSXAURxFwUm434lxHozrZ4m6/uZGh491sWLdm8TQvMr2cjwBkWVjqVcU4zrDsK3yxFCli0z0ADWbJhZDg=="
+  "firma": "meoNLkFFdXUuU4cz+lZ2G7/fvIJTQ3OCr11lWgwjsuowaUaviXPFa6P1IpYIABCuItGIPjXO40HqGt1z5xakAA=="
 }
