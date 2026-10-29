@@ -447,8 +447,9 @@ def paso():
             if e.get('freno') != time.strftime('%Y-%m-%d'):
                 e['freno'] = time.strftime('%Y-%m-%d')
                 _log(e, f"⏸️ Cuenta real: pérdida del día {_pnl_hoy(e):+.2f} $ llegó al límite de {c['real_perdida_dia']} $: parada hasta mañana")
-        elif promovidas:
-            planes.append((c['cuenta_real'], True, promovidas))
+        elif promovidas or (c.get('micro') and candidatas):
+            # El tiro único usa cualquier señal que ya opere el sim (no solo la promovida): mismo riesgo fijo.
+            planes.append((c['cuenta_real'], True, candidatas if c.get('micro') else promovidas))
     for cuenta, real, ests in planes:
         cu = cuentas.get(cuenta)
         if not cu or not cu['conectada']:
