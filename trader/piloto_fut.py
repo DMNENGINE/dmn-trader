@@ -19,7 +19,7 @@ TOKEN = os.path.join(os.path.expanduser('~'), 'Documents', 'NinjaTrader 8', 'dmn
 EST = 'piloto_fut'
 DEFECTO = {'activo': True, 'cuenta_sim': 'Sim101', 'cuenta_real': None, 'real_activo': False, 'real_perdida_dia': 20.0, 'qty': 1, 'cada': 60,
            'cambiado': 0, 'cerrar_todo': 0, 'proteger': True,
-           'micro': False, 'micro_sl_ticks': 20, 'micro_tp_ticks': 60, 'micro_max_ops': 1}
+           'micro': False, 'micro_sl_ticks': 20, 'micro_tp_ticks': 60, 'micro_max_ops': 1, 'micro_inst': ''}
 # breakeven al recorrer el 50 % del objetivo (+2 ticks de colchón); desde el 75 % el stop guarda la mitad de lo máximo ganado
 PROTECCION = {'activar': 0.5, 'colchon_ticks': 2, 'trailing_desde': 0.75, 'trailing_guarda': 0.5}
 FRESCURA_S = 180  # la última vela cerrada debe ser de hace menos de 3 min
@@ -60,6 +60,8 @@ def cfg():
     for k, lo, hi in (('micro_sl_ticks', 2, 1000), ('micro_tp_ticks', 2, 2000), ('micro_max_ops', 1, 3)):
         if not isinstance(c.get(k), int) or not lo <= c[k] <= hi:
             return {**DEFECTO, 'activo': False, 'real_activo': False, 'error_cfg': 'configuracion micro invalida; piloto bloqueado'}
+    if not isinstance(c.get('micro_inst'), str) or len(c['micro_inst']) > 20:
+        return {**DEFECTO, 'activo': False, 'real_activo': False, 'error_cfg': 'instrumento micro invalido; piloto bloqueado'}
     return c
 
 
@@ -85,6 +87,8 @@ def poner_cfg(c):
     for k, lo, hi in (('micro_sl_ticks', 2, 1000), ('micro_tp_ticks', 2, 2000), ('micro_max_ops', 1, 3)):
         if k in c and (isinstance(c[k], bool) or not isinstance(c[k], int) or not lo <= c[k] <= hi):
             raise ValueError(f'{k} debe ser entero entre {lo} y {hi}')
+    if 'micro_inst' in c and (not isinstance(c['micro_inst'], str) or len(c['micro_inst']) > 20):
+        raise ValueError('micro_inst debe ser texto (máx. 20)')
     if 'qty' in c and (not isinstance(c['qty'], int) or not 1 <= c['qty'] <= 2):
         raise ValueError('qty debe ser 1 o 2')
     nuevo = {**cfg(), **{k: v for k, v in (c or {}).items() if k in DEFECTO and k not in ('cambiado', 'cada')}}
@@ -464,6 +468,8 @@ def paso():
                 if any(o['real'] for o in ab.values()):
                     break  # en la real, una posición a la vez
                 if micro:
+                    if c.get('micro_inst') and x['nt'] != c['micro_inst']:
+                        continue
                     if e.get('micro_dia') == time.strftime('%Y-%m-%d'):
                         continue  # ya se intentó el tiro único de hoy
                     try:
