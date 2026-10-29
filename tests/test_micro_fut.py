@@ -31,3 +31,24 @@ class MicroFut(unittest.TestCase):
     def test_micro_senal_sin_ficha_no_inventa(self):
         with self.assertRaises(ValueError):
             F._micro_senal({'inst': 'DESCONOCIDO'}, {**F.DEFECTO}, SimpleNamespace(FUT={}, COMISION=2.5))
+
+    def test_oportunidad_sin_muestra(self):
+        self.assertEqual(F.oportunidad()['veredicto'], 'sin_muestra')
+
+    def test_oportunidad_candidata(self):
+        from trader import db
+        F._preparar_resultados()
+        for i in range(30):
+            db.ex("INSERT INTO fut_resultados VALUES(?,?,?,?,?,?,?)",
+                  ('Sim101', f'o{i}', 'MES DEC26' if i % 2 else 'MNQ DEC26', i, f'2026-10-{20 + i % 5:02d}', 0, 10.0))
+        o = F.oportunidad()
+        self.assertEqual(o['n'], 30); self.assertEqual(o['dias'], 5); self.assertEqual(o['instrumentos'], 2)
+        self.assertEqual(o['veredicto'], 'candidato'); self.assertGreater(o['pnl'], 0)
+
+    def test_oportunidad_sin_ventaja(self):
+        from trader import db
+        F._preparar_resultados()
+        for i in range(30):
+            db.ex("INSERT INTO fut_resultados VALUES(?,?,?,?,?,?,?)",
+                  ('Sim101', f'p{i}', 'MES DEC26', i, f'2026-10-{20 + i % 5:02d}', 0, -5.0))
+        self.assertEqual(F.oportunidad()['veredicto'], 'sin_ventaja')

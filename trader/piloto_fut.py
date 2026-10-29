@@ -124,6 +124,29 @@ def _log(e, txt):
     e['log'] = (e.get('log') or [])[-149:] + [[int(time.time()), txt]]
 
 
+def oportunidad():
+    """¿La simulación ya es una oportunidad real? Solo operaciones cerradas y registradas, un contrato."""
+    _preparar_resultados()
+    filas = db.q("SELECT cerrado,dia,inst,pnl FROM fut_resultados WHERE real=0 ORDER BY cerrado")
+    n = len(filas)
+    pnl = sum(float(x['pnl']) for x in filas)
+    dias = len({x['dia'] for x in filas})
+    insts = len({x['inst'] for x in filas})
+    ganadoras = sum(1 for x in filas if float(x['pnl']) > 0)
+    acum = pico = 0.0
+    max_dd = 0.0
+    for x in filas:
+        acum += float(x['pnl'])
+        pico = max(pico, acum)
+        max_dd = min(max_dd, acum - pico)
+    gana = round(100 * ganadoras / n, 1) if n else None
+    ok = n >= 30 and pnl > 0 and dias >= 5 and insts >= 2 and (gana or 0) >= 45
+    veredicto = 'sin_muestra' if n < 10 else ('candidato' if ok else 'en_observacion' if n < 30 else 'sin_ventaja')
+    return {'n': n, 'pnl': round(pnl, 2), 'dias': dias, 'instrumentos': insts, 'gana_pct': gana,
+            'max_drawdown': round(abs(max_dd), 2), 'veredicto': veredicto,
+            'criterio': '30 operaciones cerradas, P&L>0, 5 días, 2 instrumentos, acierto ≥45 %'}
+
+
 def estado():
     from . import fabrica_fut as ff
     try:
@@ -131,7 +154,7 @@ def estado():
     except Exception:
         res = None
     e = _est()
-    return {**e, 'cfg': cfg(), 'fabrica': res, 'comparativa': comparativa(e)}
+    return {**e, 'cfg': cfg(), 'fabrica': res, 'comparativa': comparativa(e), 'oportunidad': oportunidad()}
 
 
 def _barras(s):
