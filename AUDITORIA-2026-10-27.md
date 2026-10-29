@@ -282,3 +282,18 @@ Estado en vivo: M6 sigue en `shadow` (n=26, mediana +20,8 %, t=2,1, **regímenes
 etiquetado). En cuanto complete una muestra nueva con régimen pasará a `exploración`; con 0,0178 SOL la cartera dirá
 «capital insuficiente» hasta que haya ≥0,0372 SOL. El experimento de aprendizaje sigue aparte (0/2 operaciones, APOLO
 vetando).
+
+## 12. Arranque automático (28-oct)
+
+Síntoma: tras reiniciar el PC, APOLO arrancaba (está en `HKCU\...\Run`) pero la pestaña Trading quedaba en
+«esperando». Causa: el plugin usa **motor externo** (`http://127.0.0.1:8777`) y nadie arrancaba ese motor al iniciar
+sesión; `servidor-pc.bat` solo se ejecutaba a mano.
+
+Solución: `arranque-pc.ps1` + acceso directo `DMN Trader.lnk` en la carpeta Inicio
+(`%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup`). El script comprueba el puerto cada 30 s, arranca
+`pythonw -m trader.servidor` con las variables de la central y relanza el motor si se cae. `Register-ScheduledTask`
+daba «Acceso denegado» (requiere administrador), así que se usó el arranque de usuario, que no lo necesita.
+
+Verificado: el motor quedó escuchando en 8777 y el `destino.json` del plugin pasó a `http://127.0.0.1:8777` a los
+10 s. Log: `datos/arranque.log`. El plugin instalado se actualizó con el árbol firmado; la herramienta `autotrading`
+aparece al reiniciar APOLO (el motor no hace falta reiniciarlo).

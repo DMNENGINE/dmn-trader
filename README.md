@@ -34,6 +34,13 @@ El paquete está firmado con la clave de DMNENGINE (`FIRMA.json`): APOLO solo ca
 - En la Pi u otro equipo: `DMN_TRADER_TOKEN=secreto python3 -m trader.servidor --host 0.0.0.0` (el token se pide fuera de localhost).
 - Datos en `datos/trader.db` (SQLite). Prueba: `python tests/prueba_motor.py`.
 
+## Arranque automático en el PC
+- `arranque-pc.ps1` arranca y vigila el motor en el puerto 8777: si se cae, lo relanza cada 30 s. Se ejecuta al
+  iniciar sesión con el acceso directo `DMN Trader.lnk` de la carpeta Inicio de Windows.
+- El plugin de APOLO usa el **motor externo** (`http://127.0.0.1:8777`): con el motor arriba, la pestaña Trading
+  conecta sola y no arranca un segundo motor (evita dos bases de datos y dos pilotos).
+- Log: `datos/arranque.log`. Si mueves el repo de sitio, actualiza la ruta del acceso directo.
+
 Los precios de acciones pueden ir con algo de retraso; las órdenes de acciones solo se ejecutan con el mercado abierto. No es asesoramiento financiero.
 
 ## Varios equipos (central y nodos)
