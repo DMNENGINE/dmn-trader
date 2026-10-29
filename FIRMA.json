@@ -2,7 +2,7 @@
   "formato": "apolo-firma/1",
   "autor": "DMNENGINE",
   "clavePublica": "fwdqHj9gcc4wD68fHBkRnGm0VwQyYFrJcYryj+8lSCI=",
-  "fecha": "2026-10-29T01:18:01.665Z",
+  "fecha": "2026-10-29T01:19:33.530Z",
   "archivos": {
     ".gitattributes": "c230339ad0282ad80de83b1765c45682618096ad2f0de6c125263131e34ebe00",
     ".gitignore": "e855002a95f08d987f1c8288ec210ac6607695b2f8b00f404c2e4fca8ff12c84",
@@ -102,7 +102,7 @@
     "trader/motor.py": "3980cbcabbfaf544dba0444b9344ed5f440d1bd1593850b6337db028a11b4551",
     "trader/observatorio_gmgn.py": "1d44d4af97d8ef0ef30f8be7f05c7f11e98e702d06f57680359fba342dfcdcd1",
     "trader/onchain.py": "6bc3f1da90d0b12862b277d2007e76dc56aaf755e980d7baadf416ea3c9982f2",
-    "trader/piloto_fut.py": "a7b2a48e2af9e64a2ad6dc3323bd3c9e244149d75b8d9e7f8517b4dd2c5f79ef",
+    "trader/piloto_fut.py": "bf19929009cc3b866e3067013cc91e87df941e436615c7280f5cb496c8c5f381",
     "trader/piloto.py": "98d6b332c41eba6c6e75a214aee8224406ea52ce09de41fec58780da17d0a6ea",
     "trader/presupuesto_gmgn.py": "bc775b4a059865cd929d1b73e6b6607de89ad8cf5c10579a773efe61faef850b",
     "trader/reactivacion.py": "f110ad123724971bf9b8a440ad6ea5465c2c90449791c61a99cb8330c2644dee",
@@ -122,5 +122,5 @@
     "web/index.html": "f6bb3cd422cf961350ef17b260be6a10e108bf00752c07efe8ed894b10ea78c3",
     "web/vendor/lightweight-charts.js": "0c146b9bfbc6e5f19da1a0de876dae43023c332d5157d82f7575f9b7653ee519"
   },
-  "firma": "cER0NZXFYcrgPNusVrM6LE10T/VjYDmx8t0LerC59X67mQ6p8q0fIdvImyE//LmMfoo1BAFXfWcAg5+gJQZwDg=="
+  "firma": "vwBtMKgU10h0dFcM/VWn4wjLRk48wo1xeXialuaamQJHU6L9XhA/bH67Ej0TV19sXVQ/l8P+5oA0LYXwIye3Bg=="
 }
