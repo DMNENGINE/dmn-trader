@@ -18,7 +18,8 @@ PUENTE = os.environ.get('DMN_NT_PUENTE', 'http://localhost:36990')
 TOKEN = os.path.join(os.path.expanduser('~'), 'Documents', 'NinjaTrader 8', 'dmn', 'token.txt')
 EST = 'piloto_fut'
 DEFECTO = {'activo': True, 'cuenta_sim': 'Sim101', 'cuenta_real': None, 'real_activo': False, 'real_perdida_dia': 20.0, 'qty': 1, 'cada': 60,
-           'cambiado': 0, 'cerrar_todo': 0, 'proteger': True}
+           'cambiado': 0, 'cerrar_todo': 0, 'proteger': True,
+           'micro': False, 'micro_sl_ticks': 20, 'micro_tp_ticks': 60, 'micro_max_ops': 1}
 # breakeven al recorrer el 50 % del objetivo (+2 ticks de colchón); desde el 75 % el stop guarda la mitad de lo máximo ganado
 PROTECCION = {'activar': 0.5, 'colchon_ticks': 2, 'trailing_desde': 0.75, 'trailing_guarda': 0.5}
 FRESCURA_S = 180  # la última vela cerrada debe ser de hace menos de 3 min
@@ -54,25 +55,44 @@ def puente(ruta, cuerpo=None, timeout=70):
 
 def cfg():
     c = {**DEFECTO, **(db.ajuste(EST + '_cfg') or {})}
-    if any(not isinstance(c[k], bool) for k in ('activo', 'real_activo', 'proteger')) or isinstance(c['qty'], bool) or not isinstance(c['qty'], int) or not 1 <= c['qty'] <= 2 or isinstance(c['real_perdida_dia'], bool) or not isinstance(c['real_perdida_dia'], (int, float)) or not math.isfinite(c['real_perdida_dia']) or c['real_perdida_dia'] < 0 or (c['real_activo'] and not c['real_perdida_dia']):
+    if any(not isinstance(c[k], bool) for k in ('activo', 'real_activo', 'proteger', 'micro')) or isinstance(c['qty'], bool) or not isinstance(c['qty'], int) or not 1 <= c['qty'] <= 2 or isinstance(c['real_perdida_dia'], bool) or not isinstance(c['real_perdida_dia'], (int, float)) or not math.isfinite(c['real_perdida_dia']) or c['real_perdida_dia'] < 0 or (c['real_activo'] and not c['real_perdida_dia']):
         return {**DEFECTO, 'activo': False, 'real_activo': False, 'error_cfg': 'configuracion persistida invalida; piloto bloqueado'}
+    for k, lo, hi in (('micro_sl_ticks', 2, 1000), ('micro_tp_ticks', 2, 2000), ('micro_max_ops', 1, 3)):
+        if not isinstance(c.get(k), int) or not lo <= c[k] <= hi:
+            return {**DEFECTO, 'activo': False, 'real_activo': False, 'error_cfg': 'configuracion micro invalida; piloto bloqueado'}
     return c
+
+
+def _micro_senal(x, c, ff):
+    """Tiro único: ticks fijos y riesgo calculado con la ficha real del instrumento (no el 3×ATR de la estrategia)."""
+    info = ff.FUT.get(x.get('inst'))
+    if not info:
+        raise ValueError('instrumento sin ficha para el tiro unico')
+    sl_t, tp_t = int(c['micro_sl_ticks']), int(c['micro_tp_ticks'])
+    riesgo = sl_t * info['tick'] * info['pv'] + ff.COMISION + info['tick'] * info['pv']
+    return {**x, 'sl_ticks': sl_t, 'tp_ticks': tp_t, 'riesgo_usd': round(riesgo, 2)}
 
 
 def poner_cfg(c):
     if not isinstance(c, dict):
         raise ValueError('configuracion debe ser un objeto')
-    for k in ('activo', 'real_activo', 'proteger'):
+    for k in ('activo', 'real_activo', 'proteger', 'micro'):
         if k in c and not isinstance(c[k], bool):
             raise ValueError(k + ' debe ser booleano')
     for k in ('real_perdida_dia', 'qty', 'cerrar_todo'):
         if k in c and (isinstance(c[k], bool) or not isinstance(c[k], (int, float)) or not math.isfinite(c[k]) or c[k] < 0):
             raise ValueError(k + ' debe ser numerico, finito y no negativo')
+    for k, lo, hi in (('micro_sl_ticks', 2, 1000), ('micro_tp_ticks', 2, 2000), ('micro_max_ops', 1, 3)):
+        if k in c and (isinstance(c[k], bool) or not isinstance(c[k], int) or not lo <= c[k] <= hi):
+            raise ValueError(f'{k} debe ser entero entre {lo} y {hi}')
     if 'qty' in c and (not isinstance(c['qty'], int) or not 1 <= c['qty'] <= 2):
         raise ValueError('qty debe ser 1 o 2')
     nuevo = {**cfg(), **{k: v for k, v in (c or {}).items() if k in DEFECTO and k not in ('cambiado', 'cada')}}
     nuevo['real_perdida_dia'] = max(0.0, min(float(nuevo['real_perdida_dia']), 500.0))
     nuevo['qty'] = max(1, min(int(nuevo['qty']), 2))
+    nuevo['micro_sl_ticks'] = max(2, min(int(nuevo.get('micro_sl_ticks', 20)), 1000))
+    nuevo['micro_tp_ticks'] = max(2, min(int(nuevo.get('micro_tp_ticks', 60)), 2000))
+    nuevo['micro_max_ops'] = max(1, min(int(nuevo.get('micro_max_ops', 1)), 3))
     if nuevo['real_activo'] and nuevo['real_perdida_dia'] <= 0:
         raise ValueError('activar real requiere un limite diario positivo')
     nuevo['cambiado'] = int(time.time())
@@ -180,6 +200,11 @@ def _registrar_resultado(op):
         db.ex('INSERT OR IGNORE INTO fut_resultados(cuenta,orden,inst,cerrado,dia,real,pnl) VALUES(?,?,?,?,?,?,?)', valores)
 
 
+def _reales_hoy():
+    _preparar_resultados()
+    return db.uno("SELECT COUNT(*) n FROM fut_resultados WHERE real=1 AND dia=?", (time.strftime('%Y-%m-%d'),))['n']
+
+
 def _autorizar_envio(c, e, cuenta, real, riesgo):
     actual = cfg()
     campos = ('activo','real_activo','cuenta_sim','cuenta_real','qty','real_perdida_dia','cambiado')
@@ -239,6 +264,7 @@ def _conciliar_orden(o):
 def paso():
     from . import conciencia, fabrica_fut as ff
     c, e = cfg(), _est()
+    micro = bool(c.get('micro'))
     try:
         est = puente('/estado')
     except SinPuente as ex:
@@ -261,6 +287,11 @@ def paso():
     e['riesgo_bloqueado'] = est.get('riesgo_bloqueado') is True
     e['motivo_riesgo'] = est.get('motivo_riesgo')
     ab = e.setdefault('abiertas', {})
+    # Tiro único: en cuanto hay una operación real cerrada, se desarma solo.
+    if micro and c.get('real_activo') and _reales_hoy() >= 1:
+        poner_cfg({'real_activo': False})
+        c = cfg()
+        _log(e, '🏁 Tiro único completado: piloto real desactivado')
     libro = None
     if c.get('cerrar_todo', 0) > e.get('cerrar_hecho', 0):
         cierres_confirmados = True
@@ -431,6 +462,14 @@ def paso():
             if real:
                 if any(o['real'] for o in ab.values()):
                     break  # en la real, una posición a la vez
+                if micro:
+                    if e.get('micro_dia') == time.strftime('%Y-%m-%d'):
+                        continue  # ya se intentó el tiro único de hoy
+                    try:
+                        x = _micro_senal(x, c, ff)
+                    except ValueError as ex:
+                        _log(e, f"🚫 {x.get('nt')}: {ex}")
+                        continue
                 margen = c['real_perdida_dia'] + min(0, pnl_cuenta)
                 if riesgo_total(x['riesgo_usd'], c['qty']) > margen:
                     _log(e, f"🚫 REAL {x['nt']}: el riesgo total supera el margen diario")
@@ -446,6 +485,9 @@ def paso():
                                         'hold': x['hold'], 'qty': c['qty'] if real else 1, 'estrategia': x['estrategia'], 'est_id': x['est_id'], 'orden': nombre, 'estado': 'pendiente_conciliacion',
                                         'sl_ticks': x['sl_ticks'], 'tp_ticks': x['tp_ticks'], 'riesgo_usd': riesgo_total(x['riesgo_usd'], c['qty'] if real else 1), 'realizado_antes': cu['realizado']}
             db.poner_ajuste(EST, e)  # intencion durable antes del envio, tambien si se pierde la respuesta
+            if real and micro:
+                e['micro_dia'] = time.strftime('%Y-%m-%d')  # un solo intento, aunque el broker lo rechace
+                db.poner_ajuste(EST, e)
             try:
                 cuerpo = {'cuenta': cuenta, 'inst': x['nt'], 'lado': 'buy' if x['lado'] == 1 else 'sell', 'qty': c['qty'] if real else 1,
                                       'sl_ticks': x['sl_ticks'], 'tp_ticks': x['tp_ticks'], 'id': solicitud}
