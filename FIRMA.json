@@ -2,7 +2,7 @@
   "formato": "apolo-firma/1",
   "autor": "DMNENGINE",
   "clavePublica": "fwdqHj9gcc4wD68fHBkRnGm0VwQyYFrJcYryj+8lSCI=",
-  "fecha": "2026-10-29T01:19:33.530Z",
+  "fecha": "2026-10-29T01:49:30.254Z",
   "archivos": {
     ".gitattributes": "c230339ad0282ad80de83b1765c45682618096ad2f0de6c125263131e34ebe00",
     ".gitignore": "e855002a95f08d987f1c8288ec210ac6607695b2f8b00f404c2e4fca8ff12c84",
@@ -59,7 +59,7 @@
     "tests/test_guardia.py": "1d11e2978fad2ca0c72a8f41620b0d9372d542b89024cbd16e41c103f723494e",
     "tests/test_instrumentacion.py": "7edc77f33edf666dabfb339f41a69a7f3bf4f613a69766017de742203e0c077d",
     "tests/test_mercado_gmgn.py": "88daff96d88b8226bc8c27e8fadb68432735c34271edfbf3480aefbdb00c4714",
-    "tests/test_micro_fut.py": "98de01ef7b63430704c0094e465630af44a7fca98de8c0a4d7aaeb29df120cc9",
+    "tests/test_micro_fut.py": "e539adaebfa9871a0dc8f9d35e20b179400d105ab7ea3ffc959da1aee6f87817",
     "tests/test_observatorio_gmgn.py": "b240e856ad71ffc6a907641f3ea5cc590ae504dba7f53fe5df6c402bee3fb139",
     "tests/test_peticion_apolo.py": "6e4c62671ebac0969cc4b359b39d9ce51d5b7f521881bea49263e2adeb0a5f68",
     "tests/test_piloto_apolo.py": "066af1aed083055ca4ae0e2b5b300e0a943633d1e6567f25dbafcfca0cb002cb",
@@ -102,7 +102,7 @@
     "trader/motor.py": "3980cbcabbfaf544dba0444b9344ed5f440d1bd1593850b6337db028a11b4551",
     "trader/observatorio_gmgn.py": "1d44d4af97d8ef0ef30f8be7f05c7f11e98e702d06f57680359fba342dfcdcd1",
     "trader/onchain.py": "6bc3f1da90d0b12862b277d2007e76dc56aaf755e980d7baadf416ea3c9982f2",
-    "trader/piloto_fut.py": "bf19929009cc3b866e3067013cc91e87df941e436615c7280f5cb496c8c5f381",
+    "trader/piloto_fut.py": "dccfd5f98b43be425e301104eda240444446d90c3a897660e8cd531d81639973",
     "trader/piloto.py": "98d6b332c41eba6c6e75a214aee8224406ea52ce09de41fec58780da17d0a6ea",
     "trader/presupuesto_gmgn.py": "bc775b4a059865cd929d1b73e6b6607de89ad8cf5c10579a773efe61faef850b",
     "trader/reactivacion.py": "f110ad123724971bf9b8a440ad6ea5465c2c90449791c61a99cb8330c2644dee",
@@ -116,11 +116,11 @@
     "trader/supervision_gmgn.py": "5ccf8df42529db9ed2d0dfa565ab2345be7123cbbd8585112f2f55df0d157762",
     "trader/updown.py": "14dd1534143baf4802a873f2cb797492c9cf5378679e2594b9830dcb5486bb59",
     "trader/validacion_fabrica.py": "4bbd8a8002f75a46a90d36c893856f79c9378f7a3207854144f3cd1cb142ffb9",
-    "web/app.js": "7c8d1303771d5e9525746a70626f6070ea3e17e4a55cc075b80afbff09b2a15a",
+    "web/app.js": "05c2feb2b32d4cd1dccb5768223a42e5b59c91d7e4d0b5cde18a7b1218510668",
     "web/estilo.css": "15d7769a3ee72e0d8a91fcba13f9798f6b5f84440bc3cb4f79ddf3f009ed8aae",
     "web/grafo3d.js": "b4b5ccbc7bd441223e82af2e5faf269d56d416cbfb39a2995f712977c1ef5826",
     "web/index.html": "f6bb3cd422cf961350ef17b260be6a10e108bf00752c07efe8ed894b10ea78c3",
     "web/vendor/lightweight-charts.js": "0c146b9bfbc6e5f19da1a0de876dae43023c332d5157d82f7575f9b7653ee519"
   },
-  "firma": "vwBtMKgU10h0dFcM/VWn4wjLRk48wo1xeXialuaamQJHU6L9XhA/bH67Ej0TV19sXVQ/l8P+5oA0LYXwIye3Bg=="
+  "firma": "pwYe97wE/CvEKHe/IluOtccrKbpAUH5EKV5aDeZJ4oAUgEngQV7fHOnruf0+LeWlAHsXFDKIRGSCPA205glTBA=="
 }
