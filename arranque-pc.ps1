@@ -32,6 +32,8 @@ while ($true) {
     $env:DMN_TRADER_CENTRAL_TOKEN = (Get-Content (Join-Path $raiz 'datos\central_token.txt') -Raw).Trim()
     $env:DMN_TRADER_CENTRAL = (Get-Content (Join-Path $raiz 'datos\central.txt') -Raw).Trim()
     $env:DMN_TRADER_NODO = 'pc'
+    $gpu = Join-Path $raiz 'datos\ollama_gpu.txt'; if (Test-Path $gpu) { $env:DMN_TRADER_OLLAMA_GPU = (Get-Content $gpu -Raw).Trim() }  # modelos locales: Ollama del CT 100 del Proxmox (RTX 5060); URL en datos\ollama_gpu.txt, fuera de git
+    $env:DMN_TRADER_LAB = 'gemma4:31b-cloud,gpt-oss:120b-cloud,qwen3:8b'  # qwen3:14b y gpt-oss:20b no caben en sus 8 GB
     Start-Process -FilePath $py -ArgumentList '-m', 'trader.servidor' -WorkingDirectory $raiz -WindowStyle Hidden
     Escribir "servidor lanzado"
   }

@@ -2,6 +2,8 @@
 import json, os, re, threading, time, urllib.request
 
 OLLAMA = os.environ.get('DMN_TRADER_OLLAMA', 'http://127.0.0.1:11434').rstrip('/')
+# Los modelos locales (los que gastan GPU) pueden correr en otra máquina; los -cloud siguen por OLLAMA.
+OLLAMA_GPU = os.environ.get('DMN_TRADER_OLLAMA_GPU', OLLAMA).rstrip('/')
 MODELO = os.environ.get('DMN_TRADER_LLM', 'gemma4:31b-cloud')
 MAX_HORA = int(os.environ.get('DMN_TRADER_LLM_MAX_HORA', '240'))
 _uso, _lock = [], threading.Lock()
@@ -11,9 +13,14 @@ class SinCuota(Exception):
     pass
 
 
+def base(modelo=None):
+    """URL del ollama que sirve ese modelo."""
+    return OLLAMA if (modelo or MODELO).endswith('-cloud') else OLLAMA_GPU
+
+
 def disponible():
     try:
-        with urllib.request.urlopen(OLLAMA + '/api/tags', timeout=3) as r:
+        with urllib.request.urlopen(base() + '/api/tags', timeout=3) as r:
             return any(m['name'].startswith(MODELO.split(':')[0]) for m in json.loads(r.read())['models'])
     except Exception:
         return False
@@ -33,7 +40,7 @@ def preguntar(texto, timeout=120, temperatura=0.0, modelo=None):
         _uso.append(time.time())
     cuerpo = {'model': modelo or MODELO, 'stream': False, 'format': 'json', 'options': {'temperature': temperatura},
               'messages': [{'role': 'user', 'content': texto}]}
-    req = urllib.request.Request(OLLAMA + '/api/chat', data=json.dumps(cuerpo).encode(), headers={'content-type': 'application/json'})
+    req = urllib.request.Request(base(modelo) + '/api/chat', data=json.dumps(cuerpo).encode(), headers={'content-type': 'application/json'})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         txt = json.loads(r.read().decode('utf-8', 'replace'))['message']['content']
     m = re.search(r'\{.*\}', txt, re.S)

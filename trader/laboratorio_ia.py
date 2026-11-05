@@ -31,14 +31,37 @@ def preparar():
         c.commit()
 
 
+def _gpu_ocupada():
+    """True si la GPU la está usando otro generador: ~/.gpu-ocupada tocado hace < 20 min (vídeos/fotos de la
+    modelo, skill video-modelo de APOLO) o ComfyUI con cola. Si los modelos locales corren en otra máquina, no aplica."""
+    import json, urllib.request
+    from pathlib import Path
+    if llm.OLLAMA_GPU != llm.OLLAMA:
+        return False
+    marca = Path.home() / '.gpu-ocupada'
+    if marca.exists() and time.time() - marca.stat().st_mtime < 1200:
+        return True
+    try:
+        with urllib.request.urlopen('http://127.0.0.1:8188/queue', timeout=2) as r:
+            q = json.loads(r.read())
+        return bool(q.get('queue_running') or q.get('queue_pending'))
+    except Exception:
+        return False
+
+
 def _instalados():
     import json, urllib.request
-    try:
-        with urllib.request.urlopen(llm.OLLAMA + '/api/tags', timeout=3) as r:
-            hay = {m['name'] for m in json.loads(r.read())['models']}
-    except Exception:
-        return []
-    return [m for m in MODELOS if m in hay or m + ':latest' in hay]
+    hay = {}  # URL de ollama → modelos que tiene; cada modelo se busca solo en el ollama que lo sirve
+    for url in {llm.base(m) for m in MODELOS}:
+        try:
+            with urllib.request.urlopen(url + '/api/tags', timeout=3) as r:
+                hay[url] = {m['name'] for m in json.loads(r.read())['models']}
+        except Exception:
+            hay[url] = set()
+    lista = [m for m in MODELOS if m in hay[llm.base(m)] or m + ':latest' in hay[llm.base(m)]]
+    if _gpu_ocupada():  # los modelos locales se saltan esta ronda; los -cloud no usan la GPU
+        lista = [m for m in lista if m.endswith('-cloud')]
+    return lista
 
 
 def preguntar_todos(cand, estrategia='retroceso'):
